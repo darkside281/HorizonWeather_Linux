@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packaging/horizon-weather.png" alt="Horizon Weather Logo" width="112" />
+  <img src="packaging/logo.svg" alt="Horizon Weather Logo" width="128" />
 </p>
 
 <h1 align="center">Horizon Weather (Linux)</h1>
