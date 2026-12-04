@@ -11,6 +11,16 @@
 > [!NOTE]
 > **Compatibility:** Only tested on **CachyOS** (Arch-based, KDE Plasma). It should work on other x86_64 Linux distributions with `libayatana-appindicator3` / `StatusNotifierItem` support, though other distros and desktop environments are currently untested.
 
+## Screenshots
+
+| Illustrated Landscape & Forecast | Live Radar, AQI & Sun/Moon |
+| :---: | :---: |
+| ![Main Overview](screenshots/main-overview.jpg) | ![Radar and Details](screenshots/radar-and-details.jpg) |
+
+<p align="center">
+  <img src="screenshots/settings.png" alt="Settings" width="680" />
+</p>
+
 ## Features
 
 - **Animated Procedural Alpine Landscape:** Dynamic sky palettes, celestial bodies (sun & live moon phases), weather particles (rain, snow, lightning, clouds, fog), and optional seasonal decorations.
