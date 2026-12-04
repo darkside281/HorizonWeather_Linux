@@ -1,6 +1,7 @@
 .gradle/
 build/
 *.AppImage
+*.zsync
 .idea/
 *.iml
 local.properties

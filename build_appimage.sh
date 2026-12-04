@@ -61,11 +61,21 @@ if [[ ! -x "$TOOL" ]]; then
   fi
 fi
 
-echo "3. Packing $OUT ..."
-TMP_OUT="$OUT.tmp"
-rm -f "$TMP_OUT"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" "$APPDIR" "$TMP_OUT"
-chmod +x "$TMP_OUT"
-mv -f "$TMP_OUT" "$OUT"
+echo "3. Packing $OUT with embedded GitHub Releases zsync update info..."
+STAGE_DIR="$BUILD_DIR/out"
+STAGE_OUT="$STAGE_DIR/$(basename "$OUT")"
+UPDATE_INFO="gh-releases-zsync|darkside281|HorizonWeather_Linux|latest|Horizon-Weather-x86_64.AppImage.zsync"
+rm -rf "$STAGE_DIR"
+mkdir -p "$STAGE_DIR"
+(
+  cd "$STAGE_DIR"
+  ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" -u "$UPDATE_INFO" "$APPDIR" "$STAGE_OUT"
+)
+chmod +x "$STAGE_OUT"
+mv -f "$STAGE_OUT" "$OUT"
+if [[ -f "$STAGE_OUT.zsync" ]]; then
+  mv -f "$STAGE_OUT.zsync" "$OUT.zsync"
+  echo "Generated zsync file: $OUT.zsync"
+fi
 echo "Done! Standalone AppImage size: $(du -h "$OUT" | cut -f1)"
 echo "Launch with: $OUT"
