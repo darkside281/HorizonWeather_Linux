@@ -1,0 +1,47 @@
+# Horizon Weather (Linux)
+
+A native Linux desktop port of **Horizon Weather**, built with **Kotlin** and **Compose Multiplatform (JVM Desktop)** and packaged as a standalone **AppImage**.
+
+> [!NOTE]
+> **Compatibility:** Only tested on **CachyOS** (Arch-based, KDE Plasma). It should work on other x86_64 Linux distributions with `libayatana-appindicator3` / `StatusNotifierItem` support, though other distros and desktop environments are currently untested.
+
+## Features
+
+- **Animated Procedural Alpine Landscape:** Dynamic sky palettes, celestial bodies (sun & live moon phases), weather particles (rain, snow, lightning, clouds, fog), and optional seasonal decorations.
+- **Live Open-Meteo Forecasts:** Hourly, 48-hour, and multi-day forecasts with temperature (°C / °F) and wind/distance (km/h & km or mph & miles) toggles — no API key required.
+- **Interactive Live Weather Radar:** Keyless dark map with live RainViewer precipitation & infrared satellite cloud layers, zoom controls, fullscreen view, and one-click **Open Windy** in your browser.
+- **Air Quality, Pollen & Alerts:** European AQI, PM2.5, tree/grass/weed pollen breakdown, severe weather alerts, and optional desktop notifications (`notify-send`).
+- **Location Management:** Automatic IP geolocation + Nominatim reverse geocoding, city/postcode search, manual coordinate entry, and multiple saved locations.
+- **Taskbar System Tray & Autostart:**
+  - Crisp monochrome system tray icon via native Linux `StatusNotifierItem`.
+  - **Start on Login (Hidden)** option in **Settings → General** (manages `~/.config/autostart/horizon-weather.desktop` with `--hidden`).
+  - **Minimize to Taskbar Tray** when closing the window.
+- **In-App Update Checker:** Check GitHub Releases directly from **Settings → About**.
+
+## Installation & Usage
+
+1. Download `Horizon-Weather-x86_64.AppImage` from the [Releases](https://github.com/darkside281/HorizonWeather_Linux/releases) page.
+2. Make it executable and run it:
+   ```bash
+   chmod +x Horizon-Weather-x86_64.AppImage
+   ./Horizon-Weather-x86_64.AppImage
+   ```
+3. To start hidden in the taskbar tray:
+   ```bash
+   ./Horizon-Weather-x86_64.AppImage --hidden
+   ```
+   Or enable **Start on Login (Hidden)** inside **Settings → General** after placing the AppImage in its permanent folder.
+
+Preferences are stored locally at `~/.config/horizon-weather/preferences.json`.
+
+## Building from Source
+
+Requirements:
+- JDK 17 (with `jlink` / `jpackage`)
+- `curl` (to fetch `appimagetool` if not already cached)
+
+```bash
+./build_appimage.sh
+```
+
+This builds a self-contained Compose Desktop runtime image and packages `Horizon-Weather-x86_64.AppImage` in the project root.

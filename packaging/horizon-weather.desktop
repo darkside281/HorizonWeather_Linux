@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Horizon Weather
+Comment=Live Open-Meteo forecasts, illustrated alpine landscape, and floating desktop weather widget
+Exec=horizon-weather
+Icon=horizon-weather
+Terminal=false
+Categories=Utility;
+StartupWMClass=com-horizon-weather-MainKt

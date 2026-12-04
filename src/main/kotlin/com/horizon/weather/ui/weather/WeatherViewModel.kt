@@ -1,0 +1,480 @@
+package com.horizon.weather.ui.weather
+
+import com.horizon.weather.data.DemoWeatherFactory
+import com.horizon.weather.data.DesktopPlatform
+import com.horizon.weather.data.DeviceLocationProvider
+import com.horizon.weather.data.LocationMode
+import com.horizon.weather.data.OpenMeteoRepository
+import com.horizon.weather.data.WeatherPreferences
+import com.horizon.weather.model.SavedLocation
+import com.horizon.weather.model.SeasonalEvent
+import com.horizon.weather.model.TempUnit
+import com.horizon.weather.model.WeatherCondition
+import com.horizon.weather.model.WeatherSnapshot
+import com.horizon.weather.model.WindUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class WeatherUiState(
+    val snapshot: WeatherSnapshot = DemoWeatherFactory.snapshotFor(WeatherCondition.MOSTLY_CLOUDY),
+    val widgetSnapshot: WeatherSnapshot = DemoWeatherFactory.snapshotFor(WeatherCondition.MOSTLY_CLOUDY),
+    val savedLocations: List<SavedLocation> = emptyList(),
+    val selectedLocationIndex: Int = 0,
+    val isDemoMode: Boolean = false,
+    val demoCondition: WeatherCondition = WeatherCondition.MOSTLY_CLOUDY,
+    val devAnimationBarEnabled: Boolean = false,
+    val animationOverride: WeatherCondition? = null,
+    val isNightOverride: Boolean? = null,
+    val seasonalDecorEnabled: Boolean = true,
+    val seasonalOverride: SeasonalEvent? = null,
+    val locationMode: LocationMode = LocationMode.AUTOMATIC,
+    val widgetLocation: SavedLocation? = null,
+    val refreshIntervalMinutes: Int = 30,
+    val widgetShowClock: Boolean = true,
+    val widgetTextScale: Float = 1.0f,
+    val widgetBgAlpha: Float = 0.25f,
+    val widgetAlwaysOnTop: Boolean = false,
+    val unit: TempUnit = TempUnit.CELSIUS,
+    val windUnit: WindUnit = WindUnit.KMH,
+    val alertNotificationsEnabled: Boolean = false,
+    val startHiddenOnLogin: Boolean = false,
+    val minimizeToTray: Boolean = true,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val isOptionsOpen: Boolean = false,
+    val isSearchOpen: Boolean = false,
+    val searchQuery: String = "",
+    val searchResults: List<SavedLocation> = emptyList(),
+    val isSearching: Boolean = false,
+)
+
+class WeatherViewModel {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val repository = OpenMeteoRepository()
+    private val locationProvider = DeviceLocationProvider()
+    private val _uiState = MutableStateFlow(WeatherUiState())
+    val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
+
+    private var searchJob: Job? = null
+    private var autoRefreshJob: Job? = null
+
+    init {
+        val savedLocations = WeatherPreferences.loadLocations()
+        val savedSnapshot = WeatherPreferences.loadSnapshotOrNull()
+        val savedWidgetSnapshot = WeatherPreferences.loadWidgetSnapshot()
+        val savedMode = WeatherPreferences.loadLocationMode()
+        val savedUnit = WeatherPreferences.loadTempUnit()
+        val savedWindUnit = WeatherPreferences.loadWindUnit()
+        val savedWidgetLoc = WeatherPreferences.loadWidgetLocation()
+        val savedInterval = WeatherPreferences.loadRefreshIntervalMinutes()
+        val savedDevBar = WeatherPreferences.loadDevAnimationBarEnabled()
+        val savedSeasonalDecor = WeatherPreferences.loadSeasonalDecorEnabled()
+        val savedAlertNotifs = WeatherPreferences.loadAlertNotificationsEnabled()
+        val savedShowClock = WeatherPreferences.loadWidgetShowClock()
+        val savedTextScale = WeatherPreferences.loadWidgetTextScale()
+        val savedBgAlpha = WeatherPreferences.loadWidgetBgAlpha()
+        val savedAlwaysOnTop = WeatherPreferences.loadWidgetAlwaysOnTop()
+        val savedMinimizeToTray = WeatherPreferences.loadMinimizeToTray()
+        val savedStartHidden = DesktopPlatform.isAutostartEnabled()
+
+        _uiState.update {
+            it.copy(
+                snapshot = savedSnapshot ?: it.snapshot,
+                widgetSnapshot = savedWidgetSnapshot,
+                savedLocations = savedLocations,
+                locationMode = savedMode,
+                unit = savedUnit,
+                windUnit = savedWindUnit,
+                widgetLocation = savedWidgetLoc,
+                refreshIntervalMinutes = savedInterval,
+                devAnimationBarEnabled = savedDevBar,
+                seasonalDecorEnabled = savedSeasonalDecor,
+                alertNotificationsEnabled = savedAlertNotifs,
+                startHiddenOnLogin = savedStartHidden,
+                minimizeToTray = savedMinimizeToTray,
+                widgetShowClock = savedShowClock,
+                widgetTextScale = savedTextScale,
+                widgetBgAlpha = savedBgAlpha,
+                widgetAlwaysOnTop = savedAlwaysOnTop,
+                isDemoMode = false,
+            )
+        }
+
+        scheduleAutoRefresh(savedInterval)
+
+        if (savedLocations.isEmpty() || savedMode == LocationMode.AUTOMATIC) {
+            locateByNetwork()
+        } else {
+            refreshLiveWeather()
+        }
+    }
+
+    private fun scheduleAutoRefresh(minutes: Int) {
+        autoRefreshJob?.cancel()
+        if (minutes <= 0) return
+        autoRefreshJob = scope.launch {
+            while (isActive) {
+                delay(minutes.toLong() * 60_000L)
+                if (!_uiState.value.isDemoMode) {
+                    refreshLiveWeather()
+                }
+            }
+        }
+    }
+
+    fun openOptions() {
+        _uiState.update { it.copy(isOptionsOpen = true) }
+    }
+
+    fun closeOptions() {
+        _uiState.update { it.copy(isOptionsOpen = false) }
+    }
+
+    fun setLocationMode(mode: LocationMode) {
+        WeatherPreferences.saveLocationMode(mode)
+        _uiState.update { it.copy(locationMode = mode) }
+        if (mode == LocationMode.AUTOMATIC) {
+            locateByNetwork()
+        }
+    }
+
+    fun setRefreshInterval(minutes: Int) {
+        WeatherPreferences.saveRefreshIntervalMinutes(minutes)
+        scheduleAutoRefresh(minutes)
+        _uiState.update { it.copy(refreshIntervalMinutes = minutes) }
+    }
+
+    fun toggleDevAnimationBar() {
+        val next = !_uiState.value.devAnimationBarEnabled
+        WeatherPreferences.saveDevAnimationBarEnabled(next)
+        _uiState.update {
+            it.copy(
+                devAnimationBarEnabled = next,
+                animationOverride = if (next) it.animationOverride else null,
+                isNightOverride = if (next) it.isNightOverride else null,
+                seasonalOverride = if (next) it.seasonalOverride else null,
+            )
+        }
+    }
+
+    fun toggleSeasonalDecor() {
+        val next = !_uiState.value.seasonalDecorEnabled
+        WeatherPreferences.saveSeasonalDecorEnabled(next)
+        _uiState.update { it.copy(seasonalDecorEnabled = next) }
+    }
+
+    fun setSeasonalOverride(event: SeasonalEvent?) {
+        _uiState.update { it.copy(seasonalOverride = event) }
+    }
+
+    fun setAnimationOverride(condition: WeatherCondition?) {
+        _uiState.update {
+            it.copy(
+                animationOverride = condition,
+                isNightOverride = if (condition == null) null else it.isNightOverride,
+            )
+        }
+    }
+
+    fun toggleNightOverride() {
+        _uiState.update { state ->
+            val currentIsNight = state.isNightOverride ?: !state.snapshot.isDay
+            state.copy(isNightOverride = !currentIsNight)
+        }
+    }
+
+    fun toggleWidgetShowClock() {
+        val next = !_uiState.value.widgetShowClock
+        WeatherPreferences.saveWidgetShowClock(next)
+        _uiState.update { it.copy(widgetShowClock = next) }
+    }
+
+    fun toggleWidgetAlwaysOnTop() {
+        val next = !_uiState.value.widgetAlwaysOnTop
+        WeatherPreferences.saveWidgetAlwaysOnTop(next)
+        _uiState.update { it.copy(widgetAlwaysOnTop = next) }
+    }
+
+    fun setWidgetTextScale(scale: Float) {
+        WeatherPreferences.saveWidgetTextScale(scale)
+        _uiState.update { it.copy(widgetTextScale = scale) }
+    }
+
+    fun setWidgetBgAlpha(alpha: Float) {
+        WeatherPreferences.saveWidgetBgAlpha(alpha)
+        _uiState.update { it.copy(widgetBgAlpha = alpha) }
+    }
+
+    fun setWidgetLocation(location: SavedLocation?) {
+        WeatherPreferences.saveWidgetLocation(location)
+        _uiState.update { it.copy(widgetLocation = location) }
+        scope.launch {
+            if (location != null) {
+                runCatching { repository.fetchForecast(location) }
+                    .onSuccess { snap ->
+                        WeatherPreferences.saveWidgetSnapshot(snap)
+                        _uiState.update { it.copy(widgetSnapshot = snap) }
+                    }
+            } else {
+                _uiState.update { it.copy(widgetSnapshot = it.snapshot) }
+            }
+        }
+    }
+
+    fun removeSavedLocation(index: Int) {
+        val current = _uiState.value.savedLocations
+        if (index !in current.indices) return
+        val removed = current[index]
+        val updated = current.toMutableList().apply { removeAt(index) }
+        WeatherPreferences.saveLocations(updated)
+
+        val widgetLoc = _uiState.value.widgetLocation
+        if (widgetLoc != null &&
+            widgetLoc.name.equals(removed.name, ignoreCase = true) &&
+            widgetLoc.region.equals(removed.region, ignoreCase = true)
+        ) {
+            WeatherPreferences.saveWidgetLocation(null)
+        }
+
+        val nextIdx = _uiState.value.selectedLocationIndex.coerceAtMost((updated.size - 1).coerceAtLeast(0))
+        _uiState.update {
+            it.copy(
+                savedLocations = updated,
+                selectedLocationIndex = nextIdx,
+                widgetLocation = WeatherPreferences.loadWidgetLocation(),
+            )
+        }
+        if (updated.isNotEmpty()) {
+            refreshLiveWeather()
+        }
+    }
+
+    fun selectDemoScene(condition: WeatherCondition) {
+        val currentLoc = _uiState.value.savedLocations.getOrNull(_uiState.value.selectedLocationIndex)
+        val base = DemoWeatherFactory.snapshotFor(condition)
+        val snap = if (currentLoc != null) {
+            base.copy(
+                locationName = currentLoc.name,
+                region = currentLoc.region,
+                latitude = currentLoc.latitude,
+                longitude = currentLoc.longitude,
+            )
+        } else {
+            base
+        }
+        WeatherPreferences.saveSnapshot(snap)
+        _uiState.update {
+            it.copy(
+                snapshot = snap,
+                widgetSnapshot = if (it.widgetLocation == null) snap else it.widgetSnapshot,
+                isDemoMode = true,
+                demoCondition = condition,
+                isLoading = false,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun selectLiveMode() {
+        _uiState.update { it.copy(isDemoMode = false, errorMessage = null) }
+        if (_uiState.value.savedLocations.isEmpty()) {
+            locateByNetwork()
+        } else {
+            refreshLiveWeather()
+        }
+    }
+
+    fun selectSavedLocation(index: Int) {
+        val locations = _uiState.value.savedLocations
+        if (index !in locations.indices) return
+        _uiState.update {
+            it.copy(
+                selectedLocationIndex = index,
+                isDemoMode = false,
+                errorMessage = null,
+            )
+        }
+        refreshLiveWeather()
+    }
+
+    fun refreshLiveWeather() {
+        val state = _uiState.value
+        val location = state.savedLocations.getOrNull(state.selectedLocationIndex) ?: return
+        val pinnedWidget = state.widgetLocation
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { repository.fetchForecast(location) }
+                .onSuccess { snapshot ->
+                    WeatherPreferences.saveSnapshot(snapshot)
+                    _uiState.update {
+                        it.copy(
+                            snapshot = snapshot,
+                            widgetSnapshot = if (pinnedWidget == null) snapshot else it.widgetSnapshot,
+                            isDemoMode = false,
+                            isLoading = false,
+                            errorMessage = null,
+                        )
+                    }
+                    maybeSendDesktopAlert(snapshot)
+
+                    if (pinnedWidget != null) {
+                        val sameAsApp = pinnedWidget.name.equals(location.name, ignoreCase = true) &&
+                            pinnedWidget.region.equals(location.region, ignoreCase = true)
+                        if (sameAsApp) {
+                            WeatherPreferences.saveWidgetSnapshot(snapshot)
+                            _uiState.update { it.copy(widgetSnapshot = snapshot) }
+                        } else {
+                            runCatching { repository.fetchForecast(pinnedWidget) }
+                                .onSuccess { freshWidget ->
+                                    WeatherPreferences.saveWidgetSnapshot(freshWidget)
+                                    _uiState.update { it.copy(widgetSnapshot = freshWidget) }
+                                }
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Could not load live weather (${err.localizedMessage ?: "offline"}).",
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun maybeSendDesktopAlert(snapshot: WeatherSnapshot) {
+        if (!_uiState.value.alertNotificationsEnabled) return
+        val alert = snapshot.alert ?: return
+        val key = "${snapshot.locationName}:${alert.title}"
+        val (lastKey, lastTime) = WeatherPreferences.loadLastNotification()
+        val now = System.currentTimeMillis()
+        if (key == lastKey && (now - lastTime) < 3 * 60 * 60 * 1000L) return
+        WeatherPreferences.saveLastNotification(key, now)
+        DesktopPlatform.sendNotification(
+            title = "${alert.severity.label}: ${alert.title}",
+            body = "${snapshot.locationName} — ${alert.description}",
+        )
+    }
+
+    fun toggleUnit() {
+        val next = if (_uiState.value.unit == TempUnit.CELSIUS) TempUnit.FAHRENHEIT else TempUnit.CELSIUS
+        WeatherPreferences.saveTempUnit(next)
+        _uiState.update { it.copy(unit = next) }
+    }
+
+    fun setWindUnit(unit: WindUnit) {
+        WeatherPreferences.saveWindUnit(unit)
+        _uiState.update { it.copy(windUnit = unit) }
+    }
+
+    fun setAlertNotificationsEnabled(enabled: Boolean) {
+        WeatherPreferences.saveAlertNotificationsEnabled(enabled)
+        _uiState.update { it.copy(alertNotificationsEnabled = enabled) }
+    }
+
+    fun toggleStartHiddenOnLogin() {
+        val desired = !_uiState.value.startHiddenOnLogin
+        val actual = DesktopPlatform.setAutostartEnabled(desired)
+        _uiState.update { it.copy(startHiddenOnLogin = actual) }
+    }
+
+    fun toggleMinimizeToTray() {
+        val next = !_uiState.value.minimizeToTray
+        WeatherPreferences.saveMinimizeToTray(next)
+        _uiState.update { it.copy(minimizeToTray = next) }
+    }
+
+    fun selectAdjacentLocation(delta: Int) {
+        val list = _uiState.value.savedLocations
+        if (list.size <= 1) return
+        val next = (_uiState.value.selectedLocationIndex + delta + list.size) % list.size
+        selectSavedLocation(next)
+    }
+
+    fun openSearch() {
+        _uiState.update { it.copy(isSearchOpen = true, searchQuery = "", searchResults = emptyList()) }
+    }
+
+    fun closeSearch() {
+        _uiState.update { it.copy(isSearchOpen = false, searchQuery = "", searchResults = emptyList()) }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        if (query.trim().length < 2) {
+            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            return
+        }
+        searchJob = scope.launch {
+            delay(320)
+            _uiState.update { it.copy(isSearching = true) }
+            val results = runCatching { repository.searchCities(query) }.getOrDefault(emptyList())
+            _uiState.update { it.copy(searchResults = results, isSearching = false) }
+        }
+    }
+
+    fun locateByNetwork() {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, isSearchOpen = false, errorMessage = null) }
+            runCatching { locationProvider.getCurrentLocation() }
+                .onSuccess { detected ->
+                    addAndSelectLocation(detected)
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = err.localizedMessage ?: "Could not determine location. Click search to add a city.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun selectManualCoordinates(lat: Double, lon: Double) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, isSearchOpen = false, errorMessage = null) }
+            val resolved = runCatching { locationProvider.reverseGeocode(lat, lon) }
+                .getOrElse {
+                    SavedLocation(
+                        name = String.format(java.util.Locale.US, "%.2f, %.2f", lat, lon),
+                        region = "Manual Coordinates",
+                        latitude = lat,
+                        longitude = lon,
+                    )
+                }
+            addAndSelectLocation(resolved)
+        }
+    }
+
+    fun addAndSelectLocation(location: SavedLocation) {
+        val current = _uiState.value.savedLocations
+        val existingIndex = current.indexOfFirst {
+            it.name.equals(location.name, ignoreCase = true) && it.region.equals(location.region, ignoreCase = true)
+        }
+        val updatedList = if (existingIndex >= 0) current else current + location
+        val targetIndex = if (existingIndex >= 0) existingIndex else updatedList.lastIndex
+        WeatherPreferences.saveLocations(updatedList)
+        _uiState.update {
+            it.copy(
+                savedLocations = updatedList,
+                selectedLocationIndex = targetIndex,
+                isSearchOpen = false,
+                isDemoMode = false,
+            )
+        }
+        refreshLiveWeather()
+    }
+}

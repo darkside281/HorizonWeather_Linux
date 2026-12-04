@@ -1,0 +1,156 @@
+package com.horizon.weather.data
+
+import com.horizon.weather.model.SavedLocation
+import com.horizon.weather.model.TempUnit
+import com.horizon.weather.model.WeatherCondition
+import com.horizon.weather.model.WeatherSnapshot
+import com.horizon.weather.model.WindUnit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+
+enum class LocationMode {
+    AUTOMATIC,
+    MANUAL,
+}
+
+@Serializable
+private data class DesktopPrefsData(
+    val lastSnapshot: WeatherSnapshot? = null,
+    val widgetSnapshot: WeatherSnapshot? = null,
+    val widgetLocation: SavedLocation? = null,
+    val savedLocations: List<SavedLocation> = emptyList(),
+    val locationMode: LocationMode = LocationMode.AUTOMATIC,
+    val tempUnit: TempUnit = TempUnit.CELSIUS,
+    val windUnit: WindUnit = WindUnit.KMH,
+    val refreshIntervalMinutes: Int = 30,
+    val devAnimationBarEnabled: Boolean = false,
+    val widgetShowClock: Boolean = true,
+    val widgetTextScale: Float = 1.0f,
+    val widgetBgAlpha: Float = 0.25f,
+    val seasonalDecorEnabled: Boolean = true,
+    val alertNotificationsEnabled: Boolean = false,
+    val lastNotifKey: String = "",
+    val lastNotifTimeMs: Long = 0L,
+    val widgetAlwaysOnTop: Boolean = false,
+    val minimizeToTray: Boolean = true,
+)
+
+object WeatherPreferences {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    private val configFile: File by lazy {
+        val xdg = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
+        val baseDir = if (xdg != null) File(xdg) else File(System.getProperty("user.home"), ".config")
+        val appDir = File(baseDir, "horizon-weather")
+        if (!appDir.exists()) appDir.mkdirs()
+        File(appDir, "preferences.json")
+    }
+
+    @Volatile
+    private var cache: DesktopPrefsData? = null
+
+    @Synchronized
+    private fun load(): DesktopPrefsData {
+        cache?.let { return it }
+        val loaded = if (configFile.exists()) {
+            runCatching { json.decodeFromString<DesktopPrefsData>(configFile.readText()) }
+                .getOrDefault(DesktopPrefsData())
+        } else {
+            DesktopPrefsData()
+        }
+        cache = loaded
+        return loaded
+    }
+
+    @Synchronized
+    private fun update(transform: (DesktopPrefsData) -> DesktopPrefsData) {
+        val next = transform(load())
+        cache = next
+        runCatching {
+            configFile.parentFile?.mkdirs()
+            configFile.writeText(json.encodeToString(next))
+        }
+    }
+
+    fun saveSnapshot(snapshot: WeatherSnapshot) = update { it.copy(lastSnapshot = snapshot) }
+
+    fun loadSnapshotOrNull(): WeatherSnapshot? = load().lastSnapshot
+
+    fun loadSnapshot(): WeatherSnapshot =
+        loadSnapshotOrNull() ?: DemoWeatherFactory.snapshotFor(WeatherCondition.MOSTLY_CLOUDY)
+
+    fun saveLocations(locations: List<SavedLocation>) = update { it.copy(savedLocations = locations) }
+
+    fun loadLocations(): List<SavedLocation> = load().savedLocations
+
+    fun saveWidgetLocation(location: SavedLocation?) = update {
+        if (location == null) {
+            it.copy(widgetLocation = null, widgetSnapshot = null)
+        } else {
+            it.copy(widgetLocation = location)
+        }
+    }
+
+    fun loadWidgetLocation(): SavedLocation? = load().widgetLocation
+
+    fun saveWidgetSnapshot(snapshot: WeatherSnapshot) = update { it.copy(widgetSnapshot = snapshot) }
+
+    fun loadWidgetSnapshot(): WeatherSnapshot {
+        val data = load()
+        if (data.widgetLocation != null && data.widgetSnapshot != null) {
+            return data.widgetSnapshot
+        }
+        return loadSnapshot()
+    }
+
+    fun saveLocationMode(mode: LocationMode) = update { it.copy(locationMode = mode) }
+    fun loadLocationMode(): LocationMode = load().locationMode
+
+    fun saveTempUnit(unit: TempUnit) = update { it.copy(tempUnit = unit) }
+    fun loadTempUnit(): TempUnit = load().tempUnit
+
+    fun saveWindUnit(unit: WindUnit) = update { it.copy(windUnit = unit) }
+    fun loadWindUnit(): WindUnit = load().windUnit
+
+    fun saveRefreshIntervalMinutes(minutes: Int) = update { it.copy(refreshIntervalMinutes = minutes) }
+    fun loadRefreshIntervalMinutes(): Int = load().refreshIntervalMinutes
+
+    fun saveDevAnimationBarEnabled(enabled: Boolean) = update { it.copy(devAnimationBarEnabled = enabled) }
+    fun loadDevAnimationBarEnabled(): Boolean = load().devAnimationBarEnabled
+
+    fun saveWidgetShowClock(show: Boolean) = update { it.copy(widgetShowClock = show) }
+    fun loadWidgetShowClock(): Boolean = load().widgetShowClock
+
+    fun saveWidgetTextScale(scale: Float) = update { it.copy(widgetTextScale = scale) }
+    fun loadWidgetTextScale(): Float = load().widgetTextScale
+
+    fun saveWidgetBgAlpha(alpha: Float) = update { it.copy(widgetBgAlpha = alpha) }
+    fun loadWidgetBgAlpha(): Float = load().widgetBgAlpha
+
+    fun saveWidgetAlwaysOnTop(alwaysOnTop: Boolean) = update { it.copy(widgetAlwaysOnTop = alwaysOnTop) }
+    fun loadWidgetAlwaysOnTop(): Boolean = load().widgetAlwaysOnTop
+
+    fun saveMinimizeToTray(enabled: Boolean) = update { it.copy(minimizeToTray = enabled) }
+    fun loadMinimizeToTray(): Boolean = load().minimizeToTray
+
+    fun saveSeasonalDecorEnabled(enabled: Boolean) = update { it.copy(seasonalDecorEnabled = enabled) }
+    fun loadSeasonalDecorEnabled(): Boolean = load().seasonalDecorEnabled
+
+    fun saveAlertNotificationsEnabled(enabled: Boolean) = update { it.copy(alertNotificationsEnabled = enabled) }
+    fun loadAlertNotificationsEnabled(): Boolean = load().alertNotificationsEnabled
+
+    fun saveLastNotification(key: String, timestampMs: Long) = update {
+        it.copy(lastNotifKey = key, lastNotifTimeMs = timestampMs)
+    }
+
+    fun loadLastNotification(): Pair<String, Long> {
+        val d = load()
+        return d.lastNotifKey to d.lastNotifTimeMs
+    }
+}
