@@ -1,6 +1,12 @@
-# Horizon Weather (Linux)
+<p align="center">
+  <img src="packaging/horizon-weather.png" alt="Horizon Weather Logo" width="112" />
+</p>
 
-A native Linux desktop port of **Horizon Weather**, built with **Kotlin** and **Compose Multiplatform (JVM Desktop)** and packaged as a standalone **AppImage**.
+<h1 align="center">Horizon Weather (Linux)</h1>
+
+<p align="center">
+  A native Linux desktop port of <strong>Horizon Weather</strong>, built with <strong>Kotlin</strong> and <strong>Compose Multiplatform (JVM Desktop)</strong> and packaged as a standalone <strong>AppImage</strong>.
+</p>
 
 > [!NOTE]
 > **Compatibility:** Only tested on **CachyOS** (Arch-based, KDE Plasma). It should work on other x86_64 Linux distributions with `libayatana-appindicator3` / `StatusNotifierItem` support, though other distros and desktop environments are currently untested.
