@@ -3,9 +3,15 @@ package com.horizon.weather.ui.weather
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Visibility
@@ -38,10 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -114,7 +124,17 @@ fun HourlyForecastCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             val scrollState = rememberScrollState()
-            Box(modifier = Modifier.horizontalScroll(scrollState)) {
+            val scrollScope = rememberCoroutineScope()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(scrollState) {
+                        detectHorizontalDragGestures { _, dragAmount ->
+                            scrollScope.launch { scrollState.scrollBy(-dragAmount) }
+                        }
+                    }
+                    .horizontalScroll(scrollState)
+            ) {
                 Column {
                     // Row 1: Time + Weather icon + Temp / Sunset (tap any hour to inspect)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,6 +213,22 @@ fun HourlyForecastCard(
                 }
             }
 
+            // Desktop horizontal scrollbar for easy dragging
+            HorizontalScrollbar(
+                adapter = rememberScrollbarAdapter(scrollState),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                style = ScrollbarStyle(
+                    minimalHeight = 24.dp,
+                    thickness = 5.dp,
+                    shape = CircleShape,
+                    hoverDurationMillis = 250,
+                    unhoverColor = Color.White.copy(alpha = 0.22f),
+                    hoverColor = Color.White.copy(alpha = 0.50f),
+                ),
+            )
+
             // Tap-to-inspect detail pill
             val inspected = selectedIdx?.let { hourly.getOrNull(it) }
             AnimatedVisibility(visible = inspected != null) {
@@ -226,9 +262,59 @@ fun HourlyForecastCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val canScrollLeft = scrollState.value > 0
+                    val canScrollRight = scrollState.value < scrollState.maxValue
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = if (canScrollLeft) 0.16f else 0.06f),
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canScrollLeft) {
+                                scrollScope.launch {
+                                    scrollState.animateScrollTo((scrollState.value - 260).coerceAtLeast(0))
+                                }
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = "Scroll earlier",
+                                tint = Color.White.copy(alpha = if (canScrollLeft) 0.92f else 0.32f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = if (canScrollRight) 0.16f else 0.06f),
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canScrollRight) {
+                                scrollScope.launch {
+                                    scrollState.animateScrollTo((scrollState.value + 260).coerceAtMost(scrollState.maxValue))
+                                }
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Scroll later",
+                                tint = Color.White.copy(alpha = if (canScrollRight) 0.92f else 0.32f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -795,6 +881,8 @@ fun DemoSceneSwitcherBar(
     onToggleNight: (() -> Unit)? = null,
     seasonalOverride: SeasonalEvent? = null,
     onSelectSeasonal: ((SeasonalEvent?) -> Unit)? = null,
+    windOverrideKmh: Int? = null,
+    onSelectWind: ((Int?) -> Unit)? = null,
     onSelectLive: () -> Unit,
     onSelectDemo: (WeatherCondition) -> Unit,
     modifier: Modifier = Modifier,
@@ -861,6 +949,28 @@ fun DemoSceneSwitcherBar(
                     selected = seasonalOverride == SeasonalEvent.EASTER,
                     onClick = { onSelectSeasonal(SeasonalEvent.EASTER) },
                 )
+            }
+        }
+        if (onSelectWind != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    null to "Live Wind",
+                    5 to "Calm",
+                    24 to "Breezy",
+                    42 to "Windy",
+                    65 to "Gale",
+                ).forEach { (kmh, label) ->
+                    SceneChip(
+                        label = label,
+                        selected = windOverrideKmh == kmh,
+                        onClick = { onSelectWind(kmh) },
+                    )
+                }
             }
         }
     }

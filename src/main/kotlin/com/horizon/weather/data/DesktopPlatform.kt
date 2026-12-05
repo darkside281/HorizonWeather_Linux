@@ -5,7 +5,7 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.4"
+    const val APP_VERSION = "1.0.5"
 
     private val autostartFile: File by lazy {
         val xdg = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }

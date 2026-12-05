@@ -37,6 +37,8 @@ fun IllustratedLandscapeCanvas(
     isDay: Boolean = true,
     moonPhaseName: String = "Waxing Crescent",
     moonIllumination: Int = 35,
+    windKmh: Int = 10,
+    windDirectionDeg: Int = 225,
     scrollProgressProvider: () -> Float = { 0f },
     seasonalEvent: SeasonalEvent = SeasonalEvent.NONE,
     modifier: Modifier = Modifier,
@@ -99,6 +101,8 @@ fun IllustratedLandscapeCanvas(
         val stormClock = stormClockState.value
         val w = size.width
         val h = size.height
+        // Match Android portrait proportions (w ≈ 0.88 * h) so elements stay crisp and never bloat on wide desktop screens
+        val unitScale = minOf(w, h * 0.88f)
         val effectiveNight = !isDay || condition == WeatherCondition.CLEAR_NIGHT
         val isSnowy = condition == WeatherCondition.SNOWY
         val isRainy = condition == WeatherCondition.RAINY || condition == WeatherCondition.THUNDERSTORM
@@ -127,7 +131,7 @@ fun IllustratedLandscapeCanvas(
                 val moonX = if (condition == WeatherCondition.FOGGY) w * 0.56f else w * 0.78f
                 drawLiveMoonPhase(
                     center = Offset(moonX, h * 0.21f),
-                    radius = w * 0.062f,
+                    radius = unitScale * 0.062f,
                     skyColor = palette.skyTop,
                     phaseName = moonPhaseName,
                     illuminationPct = moonIllumination,
@@ -143,11 +147,11 @@ fun IllustratedLandscapeCanvas(
             WeatherCondition.SUNNY -> {
                 val sunCenter = Offset(w * 0.80f, h * 0.22f)
                 drawSunbeams(sunCenter, w, h)
-                drawSunWithHalo(sunCenter, w * 0.080f, palette.celestialGlow)
+                drawSunWithHalo(sunCenter, unitScale * 0.080f, palette.celestialGlow)
                 drawGlidingBirds(w, h, drift)
             }
             WeatherCondition.GOLDEN_HOUR -> {
-                drawSunWithHalo(Offset(w * 0.50f, h * 0.56f), w * 0.105f, palette.celestialGlow)
+                drawSunWithHalo(Offset(w * 0.50f, h * 0.56f), unitScale * 0.105f, palette.celestialGlow)
             }
             WeatherCondition.THUNDERSTORM -> {
                 activeLightningIntensity = drawRandomLightning(w, h, stormClock, palette.celestialGlow)
@@ -174,27 +178,35 @@ fun IllustratedLandscapeCanvas(
                     condition == WeatherCondition.RAINY -> Color(0xFFC5D7E8)
                     else -> Color.White
                 }
-                val cloudSpan = w * 1.6f
-                val cloudOffset = w * 0.30f
+                val cloudSpan = w * 1.4f
+                val cloudOffset = w * 0.20f
                 drawCloudCluster(
-                    centerX = ((w * 0.25f + drift * cloudSpan) % cloudSpan) - cloudOffset,
+                    centerX = ((w * 0.22f + drift * cloudSpan) % cloudSpan) - cloudOffset,
                     centerY = h * 0.19f,
-                    scale = w * 0.24f,
+                    scale = unitScale * 0.24f,
                     color = cloudColor.copy(alpha = cloudAlpha),
                 )
                 drawCloudCluster(
-                    centerX = ((w * 0.95f + drift * cloudSpan) % cloudSpan) - cloudOffset,
-                    centerY = h * 0.31f,
-                    scale = w * 0.29f,
+                    centerX = ((w * 0.88f + drift * cloudSpan) % cloudSpan) - cloudOffset,
+                    centerY = h * 0.30f,
+                    scale = unitScale * 0.28f,
                     color = cloudColor.copy(alpha = cloudAlpha * 0.88f),
                 )
                 if (condition == WeatherCondition.MOSTLY_CLOUDY || condition == WeatherCondition.THUNDERSTORM || condition == WeatherCondition.RAINY) {
                     drawCloudCluster(
-                        centerX = ((w * 0.58f + drift * cloudSpan) % cloudSpan) - cloudOffset,
-                        centerY = h * 0.13f,
-                        scale = w * 0.21f,
+                        centerX = ((w * 0.55f + drift * cloudSpan) % cloudSpan) - cloudOffset,
+                        centerY = h * 0.14f,
+                        scale = unitScale * 0.21f,
                         color = cloudColor.copy(alpha = cloudAlpha * 0.74f),
                     )
+                    if (w > h * 1.35f) {
+                        drawCloudCluster(
+                            centerX = ((w * 0.38f + drift * cloudSpan) % cloudSpan) - cloudOffset,
+                            centerY = h * 0.27f,
+                            scale = unitScale * 0.19f,
+                            color = cloudColor.copy(alpha = cloudAlpha * 0.66f),
+                        )
+                    }
                 }
             }
         }
@@ -253,10 +265,12 @@ fun IllustratedLandscapeCanvas(
                 lightningIntensity = activeLightningIntensity,
             )
 
-            // 8. Animated Rising Chimney Smoke (night themes only, exact pixel alignment with cabin chimney)
+            // 8. Animated Rising Chimney Smoke (night themes only, reacts to live wind speed & direction)
+            val windFactor = ((windKmh - 8f) / 42f).coerceIn(0f, 1f)
+            val windSign = if (windDirectionDeg in 0..179) -1f else 1f
             val cabinX = w * 0.77f
             val cabinY = h * 0.755f
-            val cabinScale = w * 0.068f
+            val cabinScale = unitScale * 0.095f
             val showSmoke = effectiveNight && condition != WeatherCondition.THUNDERSTORM
             if (showSmoke) {
                 drawChimneySmoke(
@@ -265,6 +279,8 @@ fun IllustratedLandscapeCanvas(
                     scale = cabinScale,
                     phase = smokePhase,
                     isNight = effectiveNight,
+                    windFactor = windFactor,
+                    windSign = windSign,
                 )
             }
 
@@ -297,19 +313,20 @@ fun IllustratedLandscapeCanvas(
                 )
             }
 
-            // 10. Unified Pine Tree Clusters (left & right ridges, with wind sway during storms & snow caps during snow)
-            val windLean = if (condition == WeatherCondition.THUNDERSTORM) {
-                sin(particlePhase * 2.0 * PI).toFloat() * 5.5f + 5.0f
+            // 10. Unified Pine Tree Clusters (sways naturally with live wind speed & storms)
+            val effectiveWind = if (condition == WeatherCondition.THUNDERSTORM) maxOf(windFactor, 0.85f) else windFactor
+            val windLean = if (effectiveWind > 0.12f) {
+                (sin(particlePhase * 2.0 * PI).toFloat() * 4.5f + 4.5f) * effectiveWind * windSign
             } else {
                 0f
             }
             val pineColor = palette.treeSilhouette
-            drawPineTree(w * 0.06f, h * 0.765f, w * 0.038f, h * 0.115f, pineColor, isSnowy, windLean)
-            drawPineTree(w * 0.115f, h * 0.752f, w * 0.030f, h * 0.092f, pineColor.copy(alpha = 0.88f), isSnowy, windLean)
-            drawPineTree(w * 0.165f, h * 0.742f, w * 0.023f, h * 0.072f, pineColor.copy(alpha = 0.78f), isSnowy, windLean)
-            drawPineTree(w * 0.885f, h * 0.752f, w * 0.034f, h * 0.098f, pineColor, isSnowy, windLean)
-            drawPineTree(w * 0.935f, h * 0.762f, w * 0.036f, h * 0.108f, pineColor, isSnowy, windLean)
-            drawPineTree(w * 0.655f, h * 0.742f, w * 0.022f, h * 0.065f, pineColor.copy(alpha = 0.76f), isSnowy, windLean)
+            drawPineTree(w * 0.06f, h * 0.765f, unitScale * 0.038f, h * 0.115f, pineColor, isSnowy, windLean)
+            drawPineTree(w * 0.115f, h * 0.752f, unitScale * 0.030f, h * 0.092f, pineColor.copy(alpha = 0.88f), isSnowy, windLean)
+            drawPineTree(w * 0.165f, h * 0.742f, unitScale * 0.023f, h * 0.072f, pineColor.copy(alpha = 0.78f), isSnowy, windLean)
+            drawPineTree(w * 0.885f, h * 0.752f, unitScale * 0.034f, h * 0.098f, pineColor, isSnowy, windLean)
+            drawPineTree(w * 0.935f, h * 0.762f, unitScale * 0.036f, h * 0.108f, pineColor, isSnowy, windLean)
+            drawPineTree(w * 0.655f, h * 0.742f, unitScale * 0.022f, h * 0.065f, pineColor.copy(alpha = 0.76f), isSnowy, windLean)
 
             // 11. Foreground meadow blending seamlessly into lower card backdrop
             val fgTopColor = if (isSnowy && isDay) Color(0xFFD5E6F5) else palette.foregroundHill
@@ -490,19 +507,29 @@ private fun DrawScope.drawChimneySmoke(
     scale: Float,
     phase: Float,
     isNight: Boolean,
+    windFactor: Float = 0f,
+    windSign: Float = 1f,
 ) {
     val smokeColor = if (isNight) Color(0xFFB8CCE0) else Color(0xFFF5F9FC)
-    val puffs = 5
+    val puffs = if (windFactor > 0.45f) 7 else 5
+    // Longer horizontal travel in wind naturally speeds up each puff without frantic cycling
     for (i in 0 until puffs) {
         val p = (phase + i / puffs.toFloat()) % 1f
-        val rise = p * scale * 2.5f
-        val sway = sin(p * 2.0 * PI + i).toFloat() * scale * 0.22f + p * scale * 0.55f
+        val rise = p * scale * (2.5f - windFactor * 1.75f)
+        val blow = p * scale * (0.55f + windFactor * 3.4f) * windSign
+        val curl = sin(p * 2.0 * PI + i).toFloat() * scale * (0.22f * (1f - windFactor * 0.45f))
         val radius = scale * (0.14f + p * 0.32f)
-        val alpha = (p * 4f).coerceIn(0f, 1f) * ((1f - p) * 1.4f).coerceIn(0f, 1f) * 0.42f
-        drawCircle(
+        val rx = radius * (1f + windFactor * 1.15f)
+        val ry = radius * (1f - windFactor * 0.32f)
+        val alpha = (p * 4f).coerceIn(0f, 1f) *
+            ((1f - p) * (1.4f - windFactor * 0.2f)).coerceIn(0f, 1f) *
+            (0.42f * (1f - windFactor * 0.22f))
+        val cx = chimneyX + blow + curl
+        val cy = chimneyTopY - rise
+        drawOval(
             color = smokeColor.copy(alpha = alpha),
-            radius = radius,
-            center = Offset(chimneyX + sway, chimneyTopY - rise),
+            topLeft = Offset(cx - rx, cy - ry),
+            size = Size(rx * 2f, ry * 2f),
         )
     }
 }
