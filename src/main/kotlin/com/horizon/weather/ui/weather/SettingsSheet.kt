@@ -56,6 +56,7 @@ import com.horizon.weather.data.DesktopPlatform
 import com.horizon.weather.data.GitHubUpdateChecker
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.UpdateCheckResult
+import com.horizon.weather.model.HolidayCategory
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.TempUnit
 import com.horizon.weather.model.WeatherSnapshot
@@ -75,6 +76,7 @@ fun TabbedSettingsSheet(
     widgetLocation: SavedLocation?,
     refreshIntervalMinutes: Int,
     seasonalDecorEnabled: Boolean,
+    enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     alertNotificationsEnabled: Boolean,
     startHiddenOnLogin: Boolean = false,
     minimizeToTray: Boolean = true,
@@ -90,6 +92,7 @@ fun TabbedSettingsSheet(
     onSelectWidgetLocation: (SavedLocation?) -> Unit,
     onSelectRefreshInterval: (Int) -> Unit,
     onToggleSeasonalDecor: () -> Unit,
+    onToggleHolidayCategory: (HolidayCategory) -> Unit = {},
     onToggleAlertNotifications: () -> Unit,
     onToggleStartHiddenOnLogin: () -> Unit = {},
     onToggleMinimizeToTray: () -> Unit = {},
@@ -212,8 +215,10 @@ fun TabbedSettingsSheet(
                         )
                         1 -> SceneSettingsTab(
                             seasonalDecorEnabled = seasonalDecorEnabled,
+                            enabledHolidayCategories = enabledHolidayCategories,
                             devAnimationBarEnabled = devAnimationBarEnabled,
                             onToggleSeasonalDecor = onToggleSeasonalDecor,
+                            onToggleHolidayCategory = onToggleHolidayCategory,
                             onToggleDevAnimationBar = onToggleDevAnimationBar,
                         )
                         2 -> AboutSettingsTab()
@@ -523,19 +528,44 @@ private fun WidgetsSettingsTab(
 @Composable
 private fun SceneSettingsTab(
     seasonalDecorEnabled: Boolean,
+    enabledHolidayCategories: Set<HolidayCategory>,
     devAnimationBarEnabled: Boolean,
     onToggleSeasonalDecor: () -> Unit,
+    onToggleHolidayCategory: (HolidayCategory) -> Unit,
     onToggleDevAnimationBar: () -> Unit,
 ) {
     SettingsSectionLabel("Living World Scene")
     Spacer(modifier = Modifier.height(8.dp))
 
     SettingsSwitchRow(
-        title = "Seasonal Decorations",
-        subtitle = "Christmas tree & lights, Halloween pumpkins & bats, Easter eggs by the cabin",
+        title = "Seasonal & Holiday Scenes",
+        subtitle = "Automatically celebrate holidays and seasonal moments in the alpine landscape",
         checked = seasonalDecorEnabled,
         onToggle = onToggleSeasonalDecor,
     )
+
+    if (seasonalDecorEnabled) {
+        Spacer(modifier = Modifier.height(14.dp))
+        SettingsSectionLabel("Holidays & Traditions to Show")
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Choose which religious, cultural, and seasonal celebrations appear automatically.",
+            color = Color.White.copy(alpha = 0.62f),
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        HolidayCategory.entries.forEach { category ->
+            val enabled = category in enabledHolidayCategories
+            SettingsSelectRow(
+                title = category.label,
+                subtitle = category.examples,
+                selected = enabled,
+                onClick = { onToggleHolidayCategory(category) },
+            )
+        }
+    }
 
     Spacer(modifier = Modifier.height(16.dp))
     SettingsSectionLabel("Developer & Preview")
@@ -543,7 +573,7 @@ private fun SceneSettingsTab(
 
     SettingsSwitchRow(
         title = "Animation Preview Bar",
-        subtitle = "Show weather, Day/Night & Holiday preview chips on the main screen",
+        subtitle = "Show weather, Day/Night, Wind & all 15 Holiday preview chips on the main screen",
         checked = devAnimationBarEnabled,
         onToggle = onToggleDevAnimationBar,
     )

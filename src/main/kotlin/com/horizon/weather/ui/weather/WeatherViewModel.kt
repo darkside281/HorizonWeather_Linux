@@ -6,6 +6,7 @@ import com.horizon.weather.data.DeviceLocationProvider
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.OpenMeteoRepository
 import com.horizon.weather.data.WeatherPreferences
+import com.horizon.weather.model.HolidayCategory
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.SeasonalEvent
 import com.horizon.weather.model.TempUnit
@@ -35,6 +36,7 @@ data class WeatherUiState(
     val animationOverride: WeatherCondition? = null,
     val isNightOverride: Boolean? = null,
     val seasonalDecorEnabled: Boolean = true,
+    val enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     val seasonalOverride: SeasonalEvent? = null,
     val windOverrideKmh: Int? = null,
     val locationMode: LocationMode = LocationMode.AUTOMATIC,
@@ -80,6 +82,7 @@ class WeatherViewModel {
         val savedInterval = WeatherPreferences.loadRefreshIntervalMinutes()
         val savedDevBar = WeatherPreferences.loadDevAnimationBarEnabled()
         val savedSeasonalDecor = WeatherPreferences.loadSeasonalDecorEnabled()
+        val savedHolidayCategories = WeatherPreferences.loadEnabledHolidayCategories()
         val savedAlertNotifs = WeatherPreferences.loadAlertNotificationsEnabled()
         val savedShowClock = WeatherPreferences.loadWidgetShowClock()
         val savedTextScale = WeatherPreferences.loadWidgetTextScale()
@@ -100,6 +103,7 @@ class WeatherViewModel {
                 refreshIntervalMinutes = savedInterval,
                 devAnimationBarEnabled = savedDevBar,
                 seasonalDecorEnabled = savedSeasonalDecor,
+                enabledHolidayCategories = savedHolidayCategories,
                 alertNotificationsEnabled = savedAlertNotifs,
                 startHiddenOnLogin = savedStartHidden,
                 minimizeToTray = savedMinimizeToTray,
@@ -173,6 +177,13 @@ class WeatherViewModel {
         val next = !_uiState.value.seasonalDecorEnabled
         WeatherPreferences.saveSeasonalDecorEnabled(next)
         _uiState.update { it.copy(seasonalDecorEnabled = next) }
+    }
+
+    fun toggleHolidayCategory(category: HolidayCategory) {
+        val current = _uiState.value.enabledHolidayCategories
+        val next = if (category in current) current - category else current + category
+        WeatherPreferences.saveEnabledHolidayCategories(next)
+        _uiState.update { it.copy(enabledHolidayCategories = next) }
     }
 
     fun setSeasonalOverride(event: SeasonalEvent?) {

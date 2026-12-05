@@ -1,5 +1,6 @@
 package com.horizon.weather.data
 
+import com.horizon.weather.model.HolidayCategory
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.TempUnit
 import com.horizon.weather.model.WeatherCondition
@@ -30,6 +31,7 @@ private data class DesktopPrefsData(
     val widgetTextScale: Float = 1.0f,
     val widgetBgAlpha: Float = 0.25f,
     val seasonalDecorEnabled: Boolean = true,
+    val enabledHolidayCategories: Set<String>? = null,
     val alertNotificationsEnabled: Boolean = false,
     val lastNotifKey: String = "",
     val lastNotifTimeMs: Long = 0L,
@@ -141,6 +143,15 @@ object WeatherPreferences {
 
     fun saveSeasonalDecorEnabled(enabled: Boolean) = update { it.copy(seasonalDecorEnabled = enabled) }
     fun loadSeasonalDecorEnabled(): Boolean = load().seasonalDecorEnabled
+
+    fun saveEnabledHolidayCategories(categories: Set<HolidayCategory>) = update {
+        it.copy(enabledHolidayCategories = categories.map { c -> c.name }.toSet())
+    }
+
+    fun loadEnabledHolidayCategories(): Set<HolidayCategory> {
+        val raw = load().enabledHolidayCategories ?: return HolidayCategory.entries.toSet()
+        return raw.mapNotNull { name -> runCatching { HolidayCategory.valueOf(name) }.getOrNull() }.toSet()
+    }
 
     fun saveAlertNotificationsEnabled(enabled: Boolean) = update { it.copy(alertNotificationsEnabled = enabled) }
     fun loadAlertNotificationsEnabled(): Boolean = load().alertNotificationsEnabled
