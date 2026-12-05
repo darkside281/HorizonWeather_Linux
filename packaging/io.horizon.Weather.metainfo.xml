@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.horizon.Weather</id>
+  <name>Horizon Weather</name>
+  <summary>Live Open-Meteo forecasts, animated alpine landscape, and live weather radar</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Horizon Weather is a native Linux desktop weather application built with Kotlin and
+      Compose Multiplatform, featuring a live animated alpine landscape, real Sun and Moon arc,
+      15 global holiday and seasonal scenes, 15-minute rain timeline, RainViewer live radar,
+      air quality and pollen breakdown, and KDE taskbar tray support.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.horizon.Weather.desktop</launchable>
+  <url type="homepage">https://github.com/darkside281/HorizonWeather_Linux</url>
+  <releases>
+    <release version="1.0.7" date="2026-12-05" />
+  </releases>
+</component>

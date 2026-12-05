@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Horizon Weather
+Comment=Live Open-Meteo forecasts, animated alpine landscape, and live weather radar
+Exec=horizon-weather
+Icon=io.horizon.Weather
+Terminal=false
+Categories=Utility;
+StartupWMClass=com-horizon-weather-MainKt

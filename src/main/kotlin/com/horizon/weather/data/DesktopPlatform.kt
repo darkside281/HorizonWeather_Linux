@@ -21,15 +21,15 @@ object DesktopPlatform {
                 if (autostartFile.exists()) autostartFile.delete()
                 return@runCatching false
             }
-            val execPath = resolveExecutablePath()
+            val execLine = resolveAutostartExec()
             autostartFile.parentFile?.mkdirs()
             val content = """
                 [Desktop Entry]
                 Type=Application
                 Name=Horizon Weather
                 Comment=Live Open-Meteo forecasts and weather alerts
-                Exec="$execPath" --hidden
-                Icon=weather-few-clouds
+                Exec=$execLine
+                Icon=io.horizon.Weather
                 X-GNOME-Autostart-enabled=true
                 Terminal=false
             """.trimIndent() + "\n"
@@ -38,14 +38,18 @@ object DesktopPlatform {
         }.getOrDefault(autostartFile.exists())
     }
 
-    private fun resolveExecutablePath(): String {
+    private fun resolveAutostartExec(): String {
+        if (File("/.flatpak-info").exists()) {
+            return "flatpak run io.horizon.Weather --hidden"
+        }
         val appImage = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }
-        if (appImage != null) return appImage
+        if (appImage != null) return "\"$appImage\" --hidden"
 
         val cmd = ProcessHandle.current().info().command().orElse("")
-        if (cmd.isNotBlank()) return cmd
+        if (cmd.isNotBlank()) return "\"$cmd\" --hidden"
 
-        return File(System.getProperty("user.dir"), "Horizon-Weather-x86_64.AppImage").absolutePath
+        val fallback = File(System.getProperty("user.dir"), "Horizon-Weather-x86_64.AppImage").absolutePath
+        return "\"$fallback\" --hidden"
     }
 
     fun openUrl(url: String) {

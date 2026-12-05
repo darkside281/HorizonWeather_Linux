@@ -36,6 +36,8 @@
 
 ## Installation & Usage
 
+### AppImage
+
 1. Download `Horizon-Weather-x86_64.AppImage` from the [Releases](https://github.com/darkside281/HorizonWeather_Linux/releases) page.
 2. Make it executable and run it:
    ```bash
@@ -48,16 +50,27 @@
    ```
    Or enable **Start on Login (Hidden)** inside **Settings → General** after placing the AppImage in its permanent folder.
 
+### Flatpak
+
+1. Download `Horizon-Weather.flatpak` from the [Releases](https://github.com/darkside281/HorizonWeather_Linux/releases) page.
+2. Install and run it:
+   ```bash
+   flatpak install --user Horizon-Weather.flatpak
+   flatpak run io.horizon.Weather
+   ```
+
 Preferences are stored locally at `~/.config/horizon-weather/preferences.json`.
 
 ## Building from Source
 
 Requirements:
 - JDK 17 (with `jlink` / `jpackage`)
-- `curl` (to fetch `appimagetool` if not already cached)
+- `curl` (for AppImage) or `flatpak-builder` + `org.freedesktop.Sdk//24.08` (for Flatpak)
 
 ```bash
+# Build AppImage + zsync
 ./build_appimage.sh
-```
 
-This builds a self-contained Compose Desktop runtime image and packages `Horizon-Weather-x86_64.AppImage` in the project root.
+# Build Flatpak bundle
+./build_flatpak.sh
+```

@@ -1,7 +1,9 @@
 .gradle/
+.flatpak-builder/
 build/
 *.AppImage
 *.zsync
+*.flatpak
 .idea/
 *.iml
 local.properties

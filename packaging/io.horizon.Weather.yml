@@ -1,0 +1,45 @@
+app-id: io.horizon.Weather
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: horizon-weather
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --filesystem=xdg-config/autostart:create
+  - --env=_JAVA_AWT_WM_NONREPARENTING=1
+
+modules:
+  - name: horizon-weather
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/horizon-weather /app/bin
+      - cp -a HorizonWeather/* /app/lib/horizon-weather/
+      - |
+        cat > /app/bin/horizon-weather << 'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        exec /app/lib/horizon-weather/bin/HorizonWeather "$@"
+        EOF
+      - chmod +x /app/bin/horizon-weather
+      - install -Dm644 io.horizon.Weather.desktop /app/share/applications/io.horizon.Weather.desktop
+      - install -Dm644 io.horizon.Weather.metainfo.xml /app/share/metainfo/io.horizon.Weather.metainfo.xml
+      - install -Dm644 horizon-weather.png /app/share/icons/hicolor/256x256/apps/io.horizon.Weather.png
+      - install -Dm644 logo.svg /app/share/icons/hicolor/scalable/apps/io.horizon.Weather.svg
+    sources:
+      - type: dir
+        path: ../build/compose/binaries/main/app
+      - type: file
+        path: io.horizon.Weather.desktop
+      - type: file
+        path: io.horizon.Weather.metainfo.xml
+      - type: file
+        path: horizon-weather.png
+      - type: file
+        path: logo.svg
