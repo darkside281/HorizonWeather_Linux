@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,8 @@ fun IllustratedLandscapeCanvas(
                     condition == WeatherCondition.CLEAR_NIGHT ||
                     condition == WeatherCondition.GOLDEN_HOUR ||
                     condition == WeatherCondition.THUNDERSTORM ||
+                    condition == WeatherCondition.DRIZZLE ||
+                    condition == WeatherCondition.LIGHT_RAIN ||
                     condition == WeatherCondition.RAINY ||
                     condition == WeatherCondition.SNOWY ||
                     condition == WeatherCondition.FOGGY
@@ -101,6 +104,8 @@ fun IllustratedLandscapeCanvas(
         val raw = if (hFloat >= 18f) (hFloat - 18f) / 12f else (hFloat + 6f) / 12f
         raw.coerceIn(0.10f, 0.90f)
     }
+    val isAppResumed = true
+
     val infinite = rememberInfiniteTransition(label = "weatherScene")
     val driftState = infinite.animateFloat(
         initialValue = 0f,
@@ -152,18 +157,20 @@ fun IllustratedLandscapeCanvas(
         val p = scrollProgressProvider().coerceIn(0f, 1f)
         // Skip reading animation states & GPU work when covered by the scroll backdrop
         if (p >= 0.99f) return@Canvas
-        val drift = driftState.value
-        val particlePhase = particlePhaseState.value
-        val smokePhase = smokePhaseState.value
-        val twinkle = twinkleState.value
-        val stormClock = stormClockState.value
+        val drift = if (isAppResumed) driftState.value else 0.25f
+        val particlePhase = if (isAppResumed) particlePhaseState.value else 0f
+        val smokePhase = if (isAppResumed) smokePhaseState.value else 0f
+        val twinkle = if (isAppResumed) twinkleState.value else 0.5f
+        val stormClock = if (isAppResumed) stormClockState.value else 0f
         val w = size.width
         val h = size.height
         // Match Android portrait proportions (w ≈ 0.88 * h) so elements stay crisp and never bloat on wide desktop screens
         val unitScale = minOf(w, h * 0.88f)
         val effectiveNight = !isDay || condition == WeatherCondition.CLEAR_NIGHT
         val isSnowy = condition == WeatherCondition.SNOWY
-        val isRainy = condition == WeatherCondition.RAINY || condition == WeatherCondition.THUNDERSTORM
+        val isDrizzle = condition == WeatherCondition.DRIZZLE
+        val isLightRain = condition == WeatherCondition.LIGHT_RAIN
+        val isRainy = isDrizzle || isLightRain || condition == WeatherCondition.RAINY || condition == WeatherCondition.THUNDERSTORM
 
         // 1. Multi-stop atmospheric sky gradient
         drawRect(
@@ -181,7 +188,7 @@ fun IllustratedLandscapeCanvas(
             val starAlphaMult = when (condition) {
                 WeatherCondition.CLEAR_NIGHT -> 1.0f
                 WeatherCondition.MOSTLY_CLOUDY, WeatherCondition.SNOWY -> 0.55f
-                WeatherCondition.FOGGY, WeatherCondition.RAINY -> 0.25f
+                WeatherCondition.FOGGY, WeatherCondition.DRIZZLE, WeatherCondition.LIGHT_RAIN, WeatherCondition.RAINY -> 0.25f
                 else -> 0.15f
             }
             drawStarfield(w, h * 0.56f, twinkle, starAlphaMult)
@@ -277,6 +284,8 @@ fun IllustratedLandscapeCanvas(
                     effectiveNight -> Color(0xFF2C4166)
                     condition == WeatherCondition.GOLDEN_HOUR -> Color(0xFFFFD8B0)
                     condition == WeatherCondition.THUNDERSTORM -> Color(0xFF3A4C70)
+                    condition == WeatherCondition.DRIZZLE -> Color(0xFFD6E3EE)
+                    condition == WeatherCondition.LIGHT_RAIN -> Color(0xFFCEE0EE)
                     condition == WeatherCondition.RAINY -> Color(0xFFC5D7E8)
                     else -> Color.White
                 }
@@ -294,7 +303,7 @@ fun IllustratedLandscapeCanvas(
                     scale = unitScale * 0.28f,
                     color = cloudColor.copy(alpha = cloudAlpha * 0.88f),
                 )
-                if (condition == WeatherCondition.MOSTLY_CLOUDY || condition == WeatherCondition.THUNDERSTORM || condition == WeatherCondition.RAINY) {
+                if (condition == WeatherCondition.MOSTLY_CLOUDY || condition == WeatherCondition.THUNDERSTORM || isRainy) {
                     drawCloudCluster(
                         centerX = ((w * 0.55f + drift * cloudSpan) % cloudSpan) - cloudOffset,
                         centerY = h * 0.14f,
@@ -461,9 +470,12 @@ fun IllustratedLandscapeCanvas(
             }
         }
 
-        // 12. Dynamic weather overlays (multi-depth rain, multi-depth snow, or drifting valley fog)
+        // 12. Dynamic weather overlays (drizzle mist, light/steady/heavy rain, snow, or valley fog)
         when {
-            isRainy -> drawRainStreaks(w, h * 0.90f, particlePhase, heavy = condition == WeatherCondition.THUNDERSTORM)
+            isDrizzle -> drawDrizzleMist(w, h, particlePhase, drift, isNight = effectiveNight)
+            isLightRain -> drawRainStreaks(w, h * 0.90f, particlePhase, intensity = 0)
+            condition == WeatherCondition.RAINY -> drawRainStreaks(w, h * 0.90f, particlePhase, intensity = 1)
+            condition == WeatherCondition.THUNDERSTORM -> drawRainStreaks(w, h * 0.90f, particlePhase, intensity = 2)
             isSnowy -> drawSnowflakes(w, h * 0.90f, particlePhase)
             condition == WeatherCondition.FOGGY -> drawFogLayers(w, h, drift, isNight = effectiveNight)
         }
@@ -595,7 +607,8 @@ private fun DrawScope.drawValleyRiver(
         condition == WeatherCondition.FOGGY && effectiveNight -> Color(0xFF3E5569) to Color(0xFF243545)
         condition == WeatherCondition.FOGGY -> Color(0xFF9DB5C7) to Color(0xFF6B8599)
         effectiveNight -> Color(0xFF1F3B63) to Color(0xFF102240)
-        condition == WeatherCondition.RAINY -> Color(0xFF476D8A) to Color(0xFF2B4C69)
+        condition == WeatherCondition.DRIZZLE || condition == WeatherCondition.LIGHT_RAIN || condition == WeatherCondition.RAINY ->
+            Color(0xFF476D8A) to Color(0xFF2B4C69)
         else -> Color(0xFF5EE0FF) to Color(0xFF1F9AD6)
     }
 
@@ -608,7 +621,7 @@ private fun DrawScope.drawValleyRiver(
         ),
     )
 
-    if (condition == WeatherCondition.RAINY || condition == WeatherCondition.THUNDERSTORM) {
+    if (condition == WeatherCondition.DRIZZLE || condition == WeatherCondition.LIGHT_RAIN || condition == WeatherCondition.RAINY || condition == WeatherCondition.THUNDERSTORM) {
         val ripples = listOf(
             Triple(0.28f, 0.785f, 0.0f),
             Triple(0.21f, 0.835f, 0.33f),
@@ -1208,8 +1221,93 @@ private fun DrawScope.drawFogLayers(width: Float, height: Float, drift: Float, i
     drawMistBank(x3, height * 0.81f, width * 1.25f, height * 0.20f, 0.34f * scaleAlpha)
 }
 
-private fun DrawScope.drawRainStreaks(width: Float, maxHeight: Float, phase: Float, heavy: Boolean) {
-    val count = if (heavy) 54 else 36
+private fun DrawScope.drawDrizzleMist(
+    width: Float,
+    height: Float,
+    phase: Float,
+    drift: Float,
+    isNight: Boolean,
+) {
+    val maxHeight = height * 0.90f
+    val verticalSpan = maxHeight + 40f
+
+    fun hash01(seed: Float): Float {
+        val v = sin(seed.toDouble()) * 43758.5453123
+        return (v - floor(v)).toFloat()
+    }
+
+    // Soft translucent misty veil over the valley (explicit startY/endY so there is never a hard edge)
+    val mistColor = if (isNight) Color(0xFF8AA8C7) else Color(0xFFE4F0FA)
+    val driftOffset = (drift * width * 0.35f) % (width * 0.7f)
+    val mistTop = height * 0.35f
+    val mistBottom = height * 0.90f
+    drawRect(
+        brush = Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.45f to mistColor.copy(alpha = if (isNight) 0.05f else 0.09f),
+            0.78f to mistColor.copy(alpha = if (isNight) 0.08f else 0.13f),
+            1.0f to Color.Transparent,
+            startY = mistTop,
+            endY = mistBottom,
+        ),
+        topLeft = Offset(0f, mistTop),
+        size = Size(width, mistBottom - mistTop),
+    )
+
+    // Fine, gentle misty drizzle micro-streaks & droplets (density scaled for wide desktop screens)
+    val densityMult = (width / 420f).coerceIn(1f, 3.5f)
+    val count = (52 * densityMult).toInt()
+    for (i in 0 until count) {
+        val r1 = hash01(i * 17.31f + 2.11f)
+        val r2 = hash01(i * 63.77f + 5.43f)
+        val r3 = hash01(i * 29.19f + 8.17f)
+
+        val layer = i % 2
+        val speedMult = if (layer == 0) 0.65f else 1.05f
+        val progress = (r2 + phase * speedMult) % 1f
+        val y = progress * verticalSpan - 20f
+
+        val windSlant = 3.5f + layer * 2.0f + r3 * 2.0f
+        val length = 7.0f + layer * 4.0f + r3 * 4.0f
+        val stroke = 1.05f + layer * 0.45f
+        val baseAlpha = (0.22f + layer * 0.12f + r3 * 0.08f) * if (isNight) 0.95f else 1.1f
+        val edgeFade = (progress * 5f).coerceIn(0f, 1f) * ((1f - progress) * 5f).coerceIn(0f, 1f)
+        val x = ((r1 * (width + 60f) + driftOffset * 0.15f) % (width + 60f)) - 30f - progress * windSlant * 2.5f
+
+        drawLine(
+            color = Color(0xFFE0F2FF).copy(alpha = (baseAlpha * edgeFade).coerceIn(0f, 0.50f)),
+            start = Offset(x, y),
+            end = Offset(x - windSlant, y + length),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+private fun DrawScope.drawRainStreaks(width: Float, maxHeight: Float, phase: Float, intensity: Int) {
+    // intensity: 0 = Light Rain, 1 = Steady Rain, 2 = Heavy Storm
+    val densityMult = (width / 420f).coerceIn(1f, 3.5f)
+    val baseCount = when (intensity) {
+        0 -> 26
+        2 -> 56
+        else -> 40
+    }
+    val count = (baseCount * densityMult).toInt()
+    val lengthScale = when (intensity) {
+        0 -> 0.74f
+        2 -> 1.20f
+        else -> 1.0f
+    }
+    val strokeScale = when (intensity) {
+        0 -> 0.78f
+        2 -> 1.18f
+        else -> 1.0f
+    }
+    val alphaScale = when (intensity) {
+        0 -> 0.76f
+        2 -> 1.25f
+        else -> 1.0f
+    }
     val verticalSpan = maxHeight + 60f
 
     fun hash01(seed: Float): Float {
@@ -1223,14 +1321,14 @@ private fun DrawScope.drawRainStreaks(width: Float, maxHeight: Float, phase: Flo
         val r3 = hash01(i * 39.425f + 7.89f)
 
         val layer = i % 3
-        val speedMult = (layer + 1).toFloat()
+        val speedMult = (layer + 1).toFloat() * if (intensity == 0) 0.85f else 1.0f
         val progress = (r2 + phase * speedMult) % 1f
         val y = progress * verticalSpan - 30f
 
-        val windSlant = 7f + layer * 3.5f + r3 * 4f
-        val length = (14f + layer * 8f + r3 * 9f) * if (heavy) 1.18f else 1.0f
-        val stroke = (1.0f + layer * 0.55f + r3 * 0.35f) * if (heavy) 1.15f else 1.0f
-        val baseAlpha = (0.16f + layer * 0.11f + r3 * 0.08f) * if (heavy) 1.25f else 1.0f
+        val windSlant = (5.5f + layer * 3.0f + r3 * 3.5f) * if (intensity == 0) 0.75f else 1.0f
+        val length = (14f + layer * 8f + r3 * 9f) * lengthScale
+        val stroke = (1.0f + layer * 0.55f + r3 * 0.35f) * strokeScale
+        val baseAlpha = (0.16f + layer * 0.11f + r3 * 0.08f) * alphaScale
 
         val edgeFade = (progress * 6f).coerceIn(0f, 1f) * ((1f - progress) * 5f).coerceIn(0f, 1f)
         val x = ((r1 * (width + 80f)) - 40f) - progress * windSlant * 4f
