@@ -5,7 +5,14 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.13"
+    const val APP_VERSION = "1.0.14"
+
+    fun isKdeDesktop(): Boolean {
+        val current = System.getenv("XDG_CURRENT_DESKTOP").orEmpty()
+        val session = System.getenv("DESKTOP_SESSION").orEmpty()
+        val combined = "$current $session".lowercase()
+        return "kde" in combined || "plasma" in combined
+    }
 
     fun currentAppImageFile(): File? {
         if (File("/.flatpak-info").exists()) return null

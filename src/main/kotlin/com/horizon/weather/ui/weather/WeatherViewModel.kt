@@ -44,7 +44,13 @@ data class WeatherUiState(
     val refreshIntervalMinutes: Int = 30,
     val widgetShowClock: Boolean = true,
     val widgetTextScale: Float = 1.0f,
-    val widgetBgAlpha: Float = 0.25f,
+    val widgetBgAlpha: Float = 0.72f,
+    val widgetStyle: String = "classic",
+    val widgetAccentHex: String = "#39C4F0",
+    val widgetBgHex: String = "#0A1426",
+    val widgetForecastDays: Int = 6,
+    val widgetUse24HourClock: Boolean = true,
+    val widgetShowExtraMetrics: Boolean = true,
     val widgetAlwaysOnTop: Boolean = false,
     val unit: TempUnit = TempUnit.CELSIUS,
     val windUnit: WindUnit = WindUnit.KMH,
@@ -87,6 +93,12 @@ class WeatherViewModel {
         val savedShowClock = WeatherPreferences.loadWidgetShowClock()
         val savedTextScale = WeatherPreferences.loadWidgetTextScale()
         val savedBgAlpha = WeatherPreferences.loadWidgetBgAlpha()
+        val savedWidgetStyle = WeatherPreferences.loadWidgetStyle()
+        val savedWidgetAccent = WeatherPreferences.loadWidgetAccentHex()
+        val savedWidgetBgHex = WeatherPreferences.loadWidgetBgHex()
+        val savedWidgetDays = WeatherPreferences.loadWidgetForecastDays()
+        val savedWidget24h = WeatherPreferences.loadWidgetUse24HourClock()
+        val savedWidgetExtra = WeatherPreferences.loadWidgetShowExtraMetrics()
         val savedAlwaysOnTop = WeatherPreferences.loadWidgetAlwaysOnTop()
         val savedMinimizeToTray = WeatherPreferences.loadMinimizeToTray()
         val savedStartHidden = DesktopPlatform.isAutostartEnabled()
@@ -110,6 +122,12 @@ class WeatherViewModel {
                 widgetShowClock = savedShowClock,
                 widgetTextScale = savedTextScale,
                 widgetBgAlpha = savedBgAlpha,
+                widgetStyle = savedWidgetStyle,
+                widgetAccentHex = savedWidgetAccent,
+                widgetBgHex = savedWidgetBgHex,
+                widgetForecastDays = savedWidgetDays,
+                widgetUse24HourClock = savedWidget24h,
+                widgetShowExtraMetrics = savedWidgetExtra,
                 widgetAlwaysOnTop = savedAlwaysOnTop,
                 isDemoMode = false,
             )
@@ -230,6 +248,39 @@ class WeatherViewModel {
     fun setWidgetBgAlpha(alpha: Float) {
         WeatherPreferences.saveWidgetBgAlpha(alpha)
         _uiState.update { it.copy(widgetBgAlpha = alpha) }
+    }
+
+    fun setWidgetStyle(style: String) {
+        WeatherPreferences.saveWidgetStyle(style)
+        _uiState.update { it.copy(widgetStyle = style) }
+    }
+
+    fun setWidgetAccentHex(hex: String) {
+        WeatherPreferences.saveWidgetAccentHex(hex)
+        _uiState.update { it.copy(widgetAccentHex = hex) }
+    }
+
+    fun setWidgetBgHex(hex: String) {
+        WeatherPreferences.saveWidgetBgHex(hex)
+        _uiState.update { it.copy(widgetBgHex = hex) }
+    }
+
+    fun setWidgetForecastDays(days: Int) {
+        val clamped = days.coerceIn(3, 7)
+        WeatherPreferences.saveWidgetForecastDays(clamped)
+        _uiState.update { it.copy(widgetForecastDays = clamped) }
+    }
+
+    fun toggleWidgetUse24HourClock() {
+        val next = !_uiState.value.widgetUse24HourClock
+        WeatherPreferences.saveWidgetUse24HourClock(next)
+        _uiState.update { it.copy(widgetUse24HourClock = next) }
+    }
+
+    fun toggleWidgetShowExtraMetrics() {
+        val next = !_uiState.value.widgetShowExtraMetrics
+        WeatherPreferences.saveWidgetShowExtraMetrics(next)
+        _uiState.update { it.copy(widgetShowExtraMetrics = next) }
     }
 
     fun setWidgetLocation(location: SavedLocation?) {

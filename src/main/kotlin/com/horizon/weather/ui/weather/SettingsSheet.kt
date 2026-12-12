@@ -2,6 +2,7 @@ package com.horizon.weather.ui.weather
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -63,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.horizon.weather.data.DesktopPlatform
 import com.horizon.weather.data.ExtraStatus
 import com.horizon.weather.data.GitHubUpdateChecker
+import com.horizon.weather.data.KdePlasmoidManager
 import com.horizon.weather.data.LinuxSystemDiagnostics
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.SystemDiagnosticsReport
@@ -96,6 +100,12 @@ fun TabbedSettingsSheet(
     widgetShowClock: Boolean,
     widgetTextScale: Float,
     widgetBgAlpha: Float,
+    widgetStyle: String = "classic",
+    widgetAccentHex: String = "#39C4F0",
+    widgetBgHex: String = "#0A1426",
+    widgetForecastDays: Int = 6,
+    widgetUse24HourClock: Boolean = true,
+    widgetShowExtraMetrics: Boolean = true,
     unit: TempUnit,
     windUnit: WindUnit,
     savedLocations: List<SavedLocation>,
@@ -112,6 +122,12 @@ fun TabbedSettingsSheet(
     onToggleWidgetShowClock: () -> Unit,
     onSetWidgetTextScale: (Float) -> Unit,
     onSetWidgetBgAlpha: (Float) -> Unit,
+    onSetWidgetStyle: (String) -> Unit = {},
+    onSetWidgetAccentHex: (String) -> Unit = {},
+    onSetWidgetBgHex: (String) -> Unit = {},
+    onSetWidgetForecastDays: (Int) -> Unit = {},
+    onToggleWidgetUse24HourClock: () -> Unit = {},
+    onToggleWidgetShowExtraMetrics: () -> Unit = {},
     onOpenManualInput: () -> Unit,
     onToggleUnit: () -> Unit,
     onSelectWindUnit: (WindUnit) -> Unit,
@@ -119,8 +135,15 @@ fun TabbedSettingsSheet(
     onRemoveSavedLocation: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val showKdeWidgetTab = remember { DesktopPlatform.isKdeDesktop() || KdePlasmoidManager.isInstalled() }
     var activeTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("General", "Scene", "System", "About")
+    val tabs = remember(showKdeWidgetTab) {
+        if (showKdeWidgetTab) {
+            listOf("General", "Scene", "Widget", "System", "About")
+        } else {
+            listOf("General", "Scene", "System", "About")
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -202,8 +225,8 @@ fun TabbedSettingsSheet(
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    when (activeTab) {
-                        0 -> GeneralSettingsTab(
+                    when (tabs.getOrNull(activeTab)) {
+                        "General" -> GeneralSettingsTab(
                             locationMode = locationMode,
                             unit = unit,
                             windUnit = windUnit,
@@ -225,7 +248,7 @@ fun TabbedSettingsSheet(
                             onRemoveSavedLocation = onRemoveSavedLocation,
                             onDismiss = onDismiss,
                         )
-                        1 -> SceneSettingsTab(
+                        "Scene" -> SceneSettingsTab(
                             seasonalDecorEnabled = seasonalDecorEnabled,
                             enabledHolidayCategories = enabledHolidayCategories,
                             devAnimationBarEnabled = devAnimationBarEnabled,
@@ -233,8 +256,28 @@ fun TabbedSettingsSheet(
                             onToggleHolidayCategory = onToggleHolidayCategory,
                             onToggleDevAnimationBar = onToggleDevAnimationBar,
                         )
-                        2 -> SystemSettingsTab()
-                        3 -> AboutSettingsTab()
+                        "Widget" -> KdeWidgetSettingsTab(
+                            widgetStyle = widgetStyle,
+                            widgetAccentHex = widgetAccentHex,
+                            widgetBgHex = widgetBgHex,
+                            widgetBgAlpha = widgetBgAlpha,
+                            widgetShowClock = widgetShowClock,
+                            widgetUse24HourClock = widgetUse24HourClock,
+                            widgetForecastDays = widgetForecastDays,
+                            widgetTextScale = widgetTextScale,
+                            widgetShowExtraMetrics = widgetShowExtraMetrics,
+                            onSetWidgetStyle = onSetWidgetStyle,
+                            onSetWidgetAccentHex = onSetWidgetAccentHex,
+                            onSetWidgetBgHex = onSetWidgetBgHex,
+                            onSetWidgetBgAlpha = onSetWidgetBgAlpha,
+                            onToggleWidgetShowClock = onToggleWidgetShowClock,
+                            onToggleWidgetUse24HourClock = onToggleWidgetUse24HourClock,
+                            onSetWidgetForecastDays = onSetWidgetForecastDays,
+                            onSetWidgetTextScale = onSetWidgetTextScale,
+                            onToggleWidgetShowExtraMetrics = onToggleWidgetShowExtraMetrics,
+                        )
+                        "System" -> SystemSettingsTab()
+                        "About" -> AboutSettingsTab()
                     }
                 }
             }
@@ -407,10 +450,22 @@ private fun WidgetsSettingsTab(
     widgetShowClock: Boolean,
     widgetTextScale: Float,
     widgetBgAlpha: Float,
+    widgetStyle: String = "classic",
+    widgetAccentHex: String = "#39C4F0",
+    widgetBgHex: String = "#0A1426",
+    widgetForecastDays: Int = 6,
+    widgetUse24HourClock: Boolean = true,
+    widgetShowExtraMetrics: Boolean = true,
     refreshIntervalMinutes: Int,
     onToggleWidgetShowClock: () -> Unit,
     onSetWidgetTextScale: (Float) -> Unit,
     onSetWidgetBgAlpha: (Float) -> Unit,
+    onSetWidgetStyle: (String) -> Unit = {},
+    onSetWidgetAccentHex: (String) -> Unit = {},
+    onSetWidgetBgHex: (String) -> Unit = {},
+    onSetWidgetForecastDays: (Int) -> Unit = {},
+    onToggleWidgetUse24HourClock: () -> Unit = {},
+    onToggleWidgetShowExtraMetrics: () -> Unit = {},
     onSelectRefreshInterval: (Int) -> Unit,
     onSelectWidgetLocation: (SavedLocation?) -> Unit,
 ) {
@@ -589,6 +644,231 @@ private fun SceneSettingsTab(
         subtitle = "Show weather, Day/Night, Wind & all 15 Holiday preview chips on the main screen",
         checked = devAnimationBarEnabled,
         onToggle = onToggleDevAnimationBar,
+    )
+}
+
+@Composable
+private fun KdeWidgetSettingsTab(
+    widgetStyle: String,
+    widgetAccentHex: String,
+    widgetBgHex: String,
+    widgetBgAlpha: Float,
+    widgetShowClock: Boolean,
+    widgetUse24HourClock: Boolean,
+    widgetForecastDays: Int,
+    widgetTextScale: Float,
+    widgetShowExtraMetrics: Boolean,
+    onSetWidgetStyle: (String) -> Unit,
+    onSetWidgetAccentHex: (String) -> Unit,
+    onSetWidgetBgHex: (String) -> Unit,
+    onSetWidgetBgAlpha: (Float) -> Unit,
+    onToggleWidgetShowClock: () -> Unit,
+    onToggleWidgetUse24HourClock: () -> Unit,
+    onSetWidgetForecastDays: (Int) -> Unit,
+    onSetWidgetTextScale: (Float) -> Unit,
+    onToggleWidgetShowExtraMetrics: () -> Unit,
+) {
+    KdeDesktopWidgetCard()
+
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Widget Design Style")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val styles = listOf(
+        Triple("classic", "Horizon Classic Glass", "Balanced frosted card with current weather & multi-day strip"),
+        Triple("alpine", "Horizon Living Alpine", "Illustrated mountains, glowing moon/sun, cozy cabin & forecast bar"),
+        Triple("clock", "Transparent Clock & Forecast", "Android-inspired wallpaper-blending hero clock + daily strip"),
+        Triple("pill", "Minimal Corner Pill", "Compact rounded pill for a desktop corner or dock"),
+        Triple("sparkline", "Hourly Sparkline & AQI", "Next-12h smooth temperature curve + live Air Quality badge"),
+    )
+    styles.forEach { (key, title, subtitle) ->
+        SettingsSelectRow(
+            title = title,
+            subtitle = subtitle,
+            selected = widgetStyle == key,
+            onClick = { onSetWidgetStyle(key) },
+        )
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    SettingsSectionLabel("Accent Color")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val accents = listOf(
+        "#39C4F0" to Color(0xFF39C4F0),
+        "#2DD4BF" to Color(0xFF2DD4BF),
+        "#C084FC" to Color(0xFFC084FC),
+        "#FF8A65" to Color(0xFFFF8A65),
+        "#FDE047" to Color(0xFFFDE047),
+        "#F8FAFC" to Color(0xFFF8FAFC),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        accents.forEach { (hex, color) ->
+            val selected = widgetAccentHex.equals(hex, ignoreCase = true)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.25f),
+                        shape = CircleShape,
+                    )
+                    .clickable { onSetWidgetAccentHex(hex) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected color",
+                        tint = Color(0xFF07182E),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    SettingsSectionLabel("Background Color")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val bgSwatches = listOf(
+        "#0A1426" to Color(0xFF0A1426),
+        "#090A0F" to Color(0xFF090A0F),
+        "#18202C" to Color(0xFF18202C),
+        "#091E1C" to Color(0xFF091E1C),
+        "#1C102B" to Color(0xFF1C102B),
+        "#E2E8F0" to Color(0xFFE2E8F0),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        bgSwatches.forEach { (hex, color) ->
+            val selected = widgetBgHex.equals(hex, ignoreCase = true)
+            val isLight = hex.equals("#E2E8F0", ignoreCase = true)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) Color(0xFF39C4F0) else Color.White.copy(alpha = 0.30f),
+                        shape = CircleShape,
+                    )
+                    .clickable { onSetWidgetBgHex(hex) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected background color",
+                        tint = if (isLight) Color(0xFF07182E) else Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    SettingsSectionLabel("Layout & Display")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    SettingsSwitchRow(
+        title = "Show Clock",
+        subtitle = "Display live time and date on the desktop widget",
+        checked = widgetShowClock,
+        onToggle = onToggleWidgetShowClock,
+    )
+    if (widgetShowClock) {
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsSwitchRow(
+            title = "24-Hour Clock",
+            subtitle = "Use 24-hour time (23:15) instead of 12-hour (11:15 pm)",
+            checked = widgetUse24HourClock,
+            onToggle = onToggleWidgetUse24HourClock,
+        )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsSwitchRow(
+        title = "Show Extra Metrics",
+        subtitle = "Display wind, rain %, humidity, sunrise/sunset & AQI badges",
+        checked = widgetShowExtraMetrics,
+        onToggle = onToggleWidgetShowExtraMetrics,
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+    SettingsSegmentedCard(
+        title = "Forecast Days Shown",
+        options = listOf(3 to "3", 4 to "4", 5 to "5", 6 to "6", 7 to "7"),
+        selectedMatch = { widgetForecastDays == it },
+        onSelect = onSetWidgetForecastDays,
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = "Background Opacity", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = "${(widgetBgAlpha * 100).toInt()}%",
+                color = Color(0xFF7CE8FF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Slider(
+            value = widgetBgAlpha.coerceIn(0f, 0.95f),
+            onValueChange = onSetWidgetBgAlpha,
+            valueRange = 0f..0.95f,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(0xFF39C4F0),
+                activeTrackColor = Color(0xFF39C4F0),
+                inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+            ),
+        )
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+    SettingsSegmentedCard(
+        title = "Text Size",
+        options = listOf(0.90f to "Small", 1.0f to "Normal", 1.15f to "Large"),
+        selectedMatch = { abs(widgetTextScale - it) < 0.05f },
+        onSelect = onSetWidgetTextScale,
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = "Changes sync live to your KDE desktop widget automatically within 3 seconds.",
+        color = Color.White.copy(alpha = 0.58f),
+        fontSize = 11.sp,
     )
 }
 
@@ -784,6 +1064,188 @@ private fun SystemSettingsTab() {
         SettingsSectionLabel("Install All Missing Extras")
         Spacer(modifier = Modifier.height(6.dp))
         CopyCommandBox(command = current.suggestedInstallCommand)
+    }
+
+    if (current.desktopEnv == "KDE Plasma" || KdePlasmoidManager.isInstalled()) {
+        Spacer(modifier = Modifier.height(16.dp))
+        KdeDesktopWidgetCard()
+    }
+}
+
+@Composable
+private fun KdeDesktopWidgetCard() {
+    val scope = rememberCoroutineScope()
+    var installed by remember { mutableStateOf(KdePlasmoidManager.isInstalled()) }
+    var busy by remember { mutableStateOf(false) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    SettingsSectionLabel("KDE Plasma 6 Desktop Widget")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Horizon Weather Plasmoid",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Native KDE desktop & panel widget synced live with this app",
+                    color = Color.White.copy(alpha = 0.66f),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (installed) Color(0x2669F0AE) else Color(0x26FFD54F))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = if (installed) "Installed" else "Not Installed",
+                    color = if (installed) Color(0xFF69F0AE) else Color(0xFFFFD54F),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF39C4F0),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = !busy) {
+                        scope.launch {
+                            busy = true
+                            val res = KdePlasmoidManager.installOrUpdate()
+                            installed = KdePlasmoidManager.isInstalled()
+                            statusMsg = res.fold(
+                                onSuccess = { "Installed! Right-click your desktop → Add or Manage Widgets → search 'Horizon Weather'." },
+                                onFailure = { "Install failed: ${it.localizedMessage}" },
+                            )
+                            busy = false
+                        }
+                    },
+            ) {
+                Text(
+                    text = when {
+                        busy -> "Working..."
+                        installed -> "Update KDE Widget"
+                        else -> "Install KDE Widget"
+                    },
+                    color = Color(0xFF07182E),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 9.dp),
+                )
+            }
+
+            if (installed) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0x26FF8A80),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !busy) {
+                            scope.launch {
+                                busy = true
+                                val res = KdePlasmoidManager.uninstall()
+                                installed = KdePlasmoidManager.isInstalled()
+                                statusMsg = res.fold(
+                                    onSuccess = { "Uninstalled Horizon Weather KDE widget." },
+                                    onFailure = { "Uninstall failed: ${it.localizedMessage}" },
+                                )
+                                busy = false
+                            }
+                        },
+                ) {
+                    Text(
+                        text = "Remove",
+                        color = Color(0xFFFF8A80),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            }
+        }
+
+        if (installed) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = !busy) {
+                        scope.launch {
+                            busy = true
+                            val res = KdePlasmoidManager.reloadPlasmaShell()
+                            statusMsg = res.fold(
+                                onSuccess = { "Reloading KDE Plasma Shell to apply widget & icon changes..." },
+                                onFailure = { "Reload failed: ${it.localizedMessage}" },
+                            )
+                            delay(1500L)
+                            busy = false
+                        }
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Reload KDE Plasma Shell",
+                        tint = Color(0xFF7CE8FF),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Reload KDE Plasma Shell (Fix / Apply Update)",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+
+        val hint = statusMsg
+            ?: "After installing: Right-click desktop → Add or Manage Widgets → search 'Horizon Weather'."
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = hint,
+            color = Color(0xFF9BE7FF).copy(alpha = 0.86f),
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+        )
     }
 }
 

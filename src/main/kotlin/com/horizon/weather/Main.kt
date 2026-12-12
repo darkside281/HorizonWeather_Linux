@@ -22,6 +22,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.horizon.weather.data.DesktopPlatform
+import com.horizon.weather.data.DesktopWidgetConfig
+import com.horizon.weather.data.KdePlasmoidManager
 import com.horizon.weather.data.LinuxSniTray
 import com.horizon.weather.model.formatTemp
 import com.horizon.weather.ui.theme.HorizonWeatherTheme
@@ -148,15 +151,45 @@ fun main(args: Array<String>) = application {
 
     DisposableEffect(Unit) {
         sniTray.start()
-        onDispose { sniTray.stop() }
+        if (DesktopPlatform.isKdeDesktop() || KdePlasmoidManager.isInstalled()) {
+            KdePlasmoidManager.startLocalWidgetServer()
+        }
+        onDispose {
+            KdePlasmoidManager.stopLocalWidgetServer()
+            sniTray.stop()
+        }
     }
 
     val snap = state.snapshot
-    LaunchedEffect(snap.locationName, snap.tempC, snap.condition, state.unit) {
+    val widgetConfig = remember(
+        state.widgetStyle,
+        state.widgetAccentHex,
+        state.widgetBgHex,
+        state.widgetBgAlpha,
+        state.widgetShowClock,
+        state.widgetUse24HourClock,
+        state.widgetForecastDays,
+        state.widgetTextScale,
+        state.widgetShowExtraMetrics,
+    ) {
+        DesktopWidgetConfig(
+            style = state.widgetStyle,
+            accentHex = state.widgetAccentHex,
+            bgHex = state.widgetBgHex,
+            bgAlpha = state.widgetBgAlpha,
+            showClock = state.widgetShowClock,
+            use24HourClock = state.widgetUse24HourClock,
+            forecastDays = state.widgetForecastDays,
+            textScale = state.widgetTextScale,
+            showExtraMetrics = state.widgetShowExtraMetrics,
+        )
+    }
+    LaunchedEffect(snap, state.unit, state.windUnit, widgetConfig) {
         sniTray.updateTooltip(
             title = "Horizon Weather — ${snap.locationName}",
             body = "${snap.tempC.formatTemp(state.unit)}${state.unit.symbol} • ${snap.condition.label}",
         )
+        KdePlasmoidManager.writeLiveState(snap, state.unit, state.windUnit, widgetConfig)
     }
 
     // Horizon Quick Forecast Popup (opaque undecorated window so Wayland/XWayland renders crisply, never black)

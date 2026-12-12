@@ -29,7 +29,13 @@ private data class DesktopPrefsData(
     val devAnimationBarEnabled: Boolean = false,
     val widgetShowClock: Boolean = true,
     val widgetTextScale: Float = 1.0f,
-    val widgetBgAlpha: Float = 0.25f,
+    val widgetBgAlpha: Float = 0.72f,
+    val widgetStyle: String = "classic",
+    val widgetAccentHex: String = "#39C4F0",
+    val widgetBgHex: String = "#0A1426",
+    val widgetForecastDays: Int = 6,
+    val widgetUse24HourClock: Boolean = true,
+    val widgetShowExtraMetrics: Boolean = true,
     val seasonalDecorEnabled: Boolean = true,
     val enabledHolidayCategories: Set<String>? = null,
     val alertNotificationsEnabled: Boolean = false,
@@ -134,6 +140,24 @@ object WeatherPreferences {
 
     fun saveWidgetBgAlpha(alpha: Float) = update { it.copy(widgetBgAlpha = alpha) }
     fun loadWidgetBgAlpha(): Float = load().widgetBgAlpha
+
+    fun saveWidgetStyle(style: String) = update { it.copy(widgetStyle = style) }
+    fun loadWidgetStyle(): String = load().widgetStyle
+
+    fun saveWidgetAccentHex(hex: String) = update { it.copy(widgetAccentHex = hex) }
+    fun loadWidgetAccentHex(): String = load().widgetAccentHex
+
+    fun saveWidgetBgHex(hex: String) = update { it.copy(widgetBgHex = hex) }
+    fun loadWidgetBgHex(): String = load().widgetBgHex
+
+    fun saveWidgetForecastDays(days: Int) = update { it.copy(widgetForecastDays = days.coerceIn(3, 7)) }
+    fun loadWidgetForecastDays(): Int = load().widgetForecastDays.coerceIn(3, 7)
+
+    fun saveWidgetUse24HourClock(use24h: Boolean) = update { it.copy(widgetUse24HourClock = use24h) }
+    fun loadWidgetUse24HourClock(): Boolean = load().widgetUse24HourClock
+
+    fun saveWidgetShowExtraMetrics(show: Boolean) = update { it.copy(widgetShowExtraMetrics = show) }
+    fun loadWidgetShowExtraMetrics(): Boolean = load().widgetShowExtraMetrics
 
     fun saveWidgetAlwaysOnTop(alwaysOnTop: Boolean) = update { it.copy(widgetAlwaysOnTop = alwaysOnTop) }
     fun loadWidgetAlwaysOnTop(): Boolean = load().widgetAlwaysOnTop
