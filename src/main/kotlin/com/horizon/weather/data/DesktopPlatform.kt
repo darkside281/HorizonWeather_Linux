@@ -5,7 +5,27 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.10"
+    const val APP_VERSION = "1.0.13"
+
+    fun currentAppImageFile(): File? {
+        if (File("/.flatpak-info").exists()) return null
+        val path = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() } ?: return null
+        val file = File(path)
+        return if (file.exists() && file.parentFile?.canWrite() == true) file else null
+    }
+
+    fun restartAppImage(appImageFile: File) {
+        runCatching {
+            val pb = ProcessBuilder(appImageFile.absolutePath)
+            pb.environment().remove("LD_LIBRARY_PATH")
+            pb.environment().remove("APPIMAGE")
+            pb.environment().remove("APPDIR")
+            pb.environment().remove("ARGV0")
+            pb.environment().remove("OWD")
+            pb.start()
+            kotlin.system.exitProcess(0)
+        }
+    }
 
     private val autostartFile: File by lazy {
         val xdg = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
@@ -78,6 +98,31 @@ object DesktopPlatform {
                 Desktop.getDesktop().browse(URI(url))
             }
         }
+    }
+
+    fun copyToClipboard(text: String): Boolean {
+        val clipboardTools = listOf(
+            listOf("wl-copy"),
+            listOf("xclip", "-selection", "clipboard"),
+            listOf("xsel", "--clipboard", "--input"),
+        )
+        for (cmd in clipboardTools) {
+            val copied = runCatching {
+                val pb = ProcessBuilder(cmd)
+                pb.environment().remove("LD_LIBRARY_PATH")
+                pb.environment().remove("APPIMAGE")
+                pb.environment().remove("APPDIR")
+                val proc = pb.start()
+                proc.outputStream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                proc.waitFor() == 0
+            }.getOrDefault(false)
+            if (copied) return true
+        }
+        return runCatching {
+            val selection = java.awt.datatransfer.StringSelection(text)
+            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+            true
+        }.getOrDefault(false)
     }
 
     fun sendNotification(title: String, body: String) {

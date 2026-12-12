@@ -1,37 +1,41 @@
 package com.horizon.weather
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.awt.ComposeWindow
-import androidx.compose.ui.graphics.Color as ComposeColor
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.horizon.weather.data.LinuxSniTray
 import com.horizon.weather.model.formatTemp
 import com.horizon.weather.ui.theme.HorizonWeatherTheme
+import com.horizon.weather.ui.weather.TrayContextMenuContent
+import com.horizon.weather.ui.weather.TrayWeatherPopupContent
 import com.horizon.weather.ui.weather.WeatherScreen
 import com.horizon.weather.ui.weather.WeatherViewModel
-import dev.nucleusframework.composenativetray.tray.api.Tray
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.GradientPaint
+import java.awt.GraphicsEnvironment
 import java.awt.RenderingHints
+import java.awt.event.WindowEvent
+import java.awt.event.WindowFocusListener
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
@@ -43,17 +47,49 @@ fun main(args: Array<String>) = application {
     val viewModel = remember { WeatherViewModel() }
     val state by viewModel.uiState.collectAsState()
     val appIcon = remember { BitmapPainter(createHorizonIconBitmap(128).toComposeImageBitmap()) }
-    val trayVectorIcon = remember { createMonochromeWeatherTrayIcon() }
 
     var isWindowVisible by remember { mutableStateOf(!startHidden) }
     var awtWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+
+    var isPopupVisible by remember { mutableStateOf(false) }
+    var lastPopupOpenedMs by remember { mutableLongStateOf(0L) }
+
+    var isContextMenuVisible by remember { mutableStateOf(false) }
+    var lastMenuOpenedMs by remember { mutableLongStateOf(0L) }
 
     val windowState = rememberWindowState(
         size = DpSize(1040.dp, 780.dp),
         position = WindowPosition(Alignment.Center),
     )
 
+    val popupWidth = 460
+    val popupHeight = 456
+    val menuWidth = 210
+    val menuHeight = 132
+
+    fun computeBottomRightPosition(w: Int, h: Int, clickX: Int = 0): WindowPosition {
+        val bounds = runCatching {
+            GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        }.getOrNull()
+        return if (bounds != null) {
+            val targetX = if (clickX > 0) {
+                (clickX - w / 2).coerceIn(bounds.x + 8, (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x))
+            } else {
+                (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x)
+            }
+            val targetY = (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y)
+            WindowPosition(targetX.dp, targetY.dp)
+        } else {
+            WindowPosition(Alignment.BottomEnd)
+        }
+    }
+
+    var popupPos by remember { mutableStateOf(computeBottomRightPosition(popupWidth, popupHeight)) }
+    var menuPos by remember { mutableStateOf(computeBottomRightPosition(menuWidth, menuHeight)) }
+
     fun showMainWindow() {
+        isPopupVisible = false
+        isContextMenuVisible = false
         isWindowVisible = true
         windowState.isMinimized = false
         SwingUtilities.invokeLater {
@@ -67,6 +103,7 @@ fun main(args: Array<String>) = application {
     }
 
     fun toggleMainWindow() {
+        isContextMenuVisible = false
         if (isWindowVisible && !windowState.isMinimized) {
             isWindowVisible = false
         } else {
@@ -74,32 +111,181 @@ fun main(args: Array<String>) = application {
         }
     }
 
-    val snap = state.snapshot
-    Tray(
-        icon = trayVectorIcon,
-        tint = ComposeColor(0xFFF0F4F8),
-        tooltip = "Horizon Weather — ${snap.locationName}: ${snap.tempC.formatTemp(state.unit)}° (${snap.condition.label})",
-        primaryAction = { toggleMainWindow() },
-    ) {
-        Item(
-            label = if (isWindowVisible) "Hide Horizon Weather" else "Show Horizon Weather",
-        ) {
-            toggleMainWindow()
-        }
-        Item(label = "Refresh Weather") {
-            viewModel.refreshLiveWeather()
-        }
-        Divider()
-        Item(label = "Quit") {
-            exitApplication()
+    fun toggleTrayPopup(clickX: Int, clickY: Int) {
+        SwingUtilities.invokeLater {
+            isContextMenuVisible = false
+            if (isPopupVisible) {
+                isPopupVisible = false
+            } else {
+                lastPopupOpenedMs = System.currentTimeMillis()
+                popupPos = computeBottomRightPosition(popupWidth, popupHeight, clickX)
+                isPopupVisible = true
+            }
         }
     }
 
+    fun toggleContextMenu(clickX: Int, clickY: Int) {
+        SwingUtilities.invokeLater {
+            isPopupVisible = false
+            if (isContextMenuVisible) {
+                isContextMenuVisible = false
+            } else {
+                lastMenuOpenedMs = System.currentTimeMillis()
+                menuPos = computeBottomRightPosition(menuWidth, menuHeight, clickX)
+                isContextMenuVisible = true
+            }
+        }
+    }
+
+    // Native KDE StatusNotifierItem tray (ItemIsMenu = false -> left-click opens Quick Forecast directly!)
+    val sniTray = remember {
+        LinuxSniTray(
+            onLeftClick = { x, y -> toggleTrayPopup(x, y) },
+            onRightClick = { x, y -> toggleContextMenu(x, y) },
+            onMiddleClick = { _, _ -> viewModel.refreshLiveWeather() },
+        )
+    }
+
+    DisposableEffect(Unit) {
+        sniTray.start()
+        onDispose { sniTray.stop() }
+    }
+
+    val snap = state.snapshot
+    LaunchedEffect(snap.locationName, snap.tempC, snap.condition, state.unit) {
+        sniTray.updateTooltip(
+            title = "Horizon Weather — ${snap.locationName}",
+            body = "${snap.tempC.formatTemp(state.unit)}${state.unit.symbol} • ${snap.condition.label}",
+        )
+    }
+
+    // Horizon Quick Forecast Popup (opaque undecorated window so Wayland/XWayland renders crisply, never black)
+    if (isPopupVisible) {
+        val popupWindowState = rememberWindowState(
+            size = DpSize(popupWidth.dp, popupHeight.dp),
+            position = popupPos,
+        )
+        Window(
+            onCloseRequest = { isPopupVisible = false },
+            state = popupWindowState,
+            title = "Horizon Quick Forecast",
+            icon = appIcon,
+            undecorated = true,
+            transparent = false,
+            resizable = false,
+            alwaysOnTop = true,
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    isPopupVisible = false
+                    true
+                } else {
+                    false
+                }
+            },
+        ) {
+            DisposableEffect(window) {
+                val focusListener = object : WindowFocusListener {
+                    override fun windowGainedFocus(e: WindowEvent?) = Unit
+                    override fun windowLostFocus(e: WindowEvent?) {
+                        val elapsed = System.currentTimeMillis() - lastPopupOpenedMs
+                        if (elapsed > 350L) {
+                            isPopupVisible = false
+                        }
+                    }
+                }
+                window.addWindowFocusListener(focusListener)
+                onDispose { window.removeWindowFocusListener(focusListener) }
+            }
+
+            LaunchedEffect(window) {
+                window.toFront()
+                window.requestFocus()
+            }
+
+            HorizonWeatherTheme(darkTheme = true) {
+                TrayWeatherPopupContent(
+                    state = state,
+                    onOpenSettings = {
+                        viewModel.openOptions()
+                        showMainWindow()
+                    },
+                    onOpenFullApp = { showMainWindow() },
+                    onRefresh = { viewModel.refreshLiveWeather() },
+                    onSwipeLocation = { delta -> viewModel.selectAdjacentLocation(delta) },
+                    onClose = { isPopupVisible = false },
+                )
+            }
+        }
+    }
+
+    // Horizon Right-Click Context Menu
+    if (isContextMenuVisible) {
+        val menuWindowState = rememberWindowState(
+            size = DpSize(menuWidth.dp, menuHeight.dp),
+            position = menuPos,
+        )
+        Window(
+            onCloseRequest = { isContextMenuVisible = false },
+            state = menuWindowState,
+            title = "Horizon Menu",
+            icon = appIcon,
+            undecorated = true,
+            transparent = false,
+            resizable = false,
+            alwaysOnTop = true,
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    isContextMenuVisible = false
+                    true
+                } else {
+                    false
+                }
+            },
+        ) {
+            DisposableEffect(window) {
+                val focusListener = object : WindowFocusListener {
+                    override fun windowGainedFocus(e: WindowEvent?) = Unit
+                    override fun windowLostFocus(e: WindowEvent?) {
+                        val elapsed = System.currentTimeMillis() - lastMenuOpenedMs
+                        if (elapsed > 250L) {
+                            isContextMenuVisible = false
+                        }
+                    }
+                }
+                window.addWindowFocusListener(focusListener)
+                onDispose { window.removeWindowFocusListener(focusListener) }
+            }
+
+            LaunchedEffect(window) {
+                window.toFront()
+                window.requestFocus()
+            }
+
+            HorizonWeatherTheme(darkTheme = true) {
+                TrayContextMenuContent(
+                    isMainWindowVisible = isWindowVisible,
+                    onToggleMainWindow = { toggleMainWindow() },
+                    onRefresh = {
+                        isContextMenuVisible = false
+                        viewModel.refreshLiveWeather()
+                    },
+                    onQuit = {
+                        isContextMenuVisible = false
+                        sniTray.stop()
+                        exitApplication()
+                    },
+                )
+            }
+        }
+    }
+
+    // Main Horizon Weather Window
     Window(
         onCloseRequest = {
             if (state.minimizeToTray) {
                 isWindowVisible = false
             } else {
+                sniTray.stop()
                 exitApplication()
             }
         },
@@ -122,65 +308,6 @@ fun main(args: Array<String>) = application {
             WeatherScreen(viewModel = viewModel)
         }
     }
-}
-
-/**
- * Crisp monochrome white weather icon (sun peeking behind a cloud)
- * styled to match KDE Plasma dark-panel monochrome system tray icons.
- */
-private fun createMonochromeWeatherTrayIcon(): ImageVector {
-    val white = SolidColor(ComposeColor(0xFFF0F4F8))
-    return ImageVector.Builder(
-        name = "HorizonWeatherTray",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        // Sun rays (top-right)
-        path(
-            stroke = white,
-            strokeLineWidth = 1.9f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        ) {
-            moveTo(16f, 2.2f); lineTo(16f, 3.8f)
-            moveTo(20.1f, 3.9f); lineTo(19.0f, 5.0f)
-            moveTo(21.8f, 8.0f); lineTo(20.2f, 8.0f)
-            moveTo(11.9f, 3.9f); lineTo(13.0f, 5.0f)
-        }
-        // Sun arc peeking out behind the cloud
-        path(
-            stroke = white,
-            strokeLineWidth = 1.9f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        ) {
-            moveTo(13.3f, 7.6f)
-            curveTo(13.5f, 6.2f, 14.7f, 5.2f, 16.1f, 5.3f)
-            curveTo(17.6f, 5.4f, 18.7f, 6.7f, 18.6f, 8.2f)
-            curveTo(18.5f, 9.2f, 17.9f, 10.0f, 17.1f, 10.4f)
-        }
-        // Bold clean cloud outline
-        path(
-            fill = null,
-            pathFillType = PathFillType.NonZero,
-            stroke = white,
-            strokeLineWidth = 2.15f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        ) {
-            moveTo(6.5f, 19.2f)
-            lineTo(16.6f, 19.2f)
-            curveTo(19.1f, 19.2f, 20.6f, 17.5f, 20.6f, 15.5f)
-            curveTo(20.6f, 13.7f, 19.2f, 12.2f, 17.3f, 12.1f)
-            curveTo(16.8f, 9.3f, 14.3f, 7.7f, 11.4f, 8.1f)
-            curveTo(8.9f, 8.4f, 7.1f, 10.3f, 6.8f, 12.5f)
-            curveTo(4.7f, 12.8f, 3.3f, 14.3f, 3.3f, 16.0f)
-            curveTo(3.3f, 17.8f, 4.6f, 19.2f, 6.5f, 19.2f)
-            close()
-        }
-    }.build()
 }
 
 private fun createHorizonIconBitmap(size: Int): BufferedImage {

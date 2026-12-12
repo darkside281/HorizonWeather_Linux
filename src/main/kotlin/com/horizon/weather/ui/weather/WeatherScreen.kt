@@ -595,8 +595,17 @@ fun WeatherScreenContent(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
+            WeatherBriefCard(
+                snapshot = snapshot,
+                unit = state.unit,
+                windUnit = state.windUnit,
+                palette = palette,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
             if (isTablet) {
-                // Row 1: Hourly (left) + 10-Day (right)
+                // Balanced 2-column grid for desktop & tablets
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -642,10 +651,6 @@ fun WeatherScreenContent(
                             snapshot = snapshot,
                             palette = palette,
                         )
-                        AirQualityPollenCard(
-                            snapshot = snapshot,
-                            palette = palette,
-                        )
                         SunMoonCard(
                             snapshot = snapshot,
                             palette = palette,
@@ -666,6 +671,10 @@ fun WeatherScreenContent(
                             snapshot = snapshot,
                             palette = palette,
                             onOpenFullscreen = { isRadarFullscreen = true },
+                        )
+                        AirQualityPollenCard(
+                            snapshot = snapshot,
+                            palette = palette,
                         )
                         ExpandedMetricsGrid(
                             snapshot = snapshot,
@@ -1672,7 +1681,7 @@ private fun AboutHorizonDialog(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
-                    text = "Displays dynamic illustrated weather forecasts, 10-day and hourly outlooks, live precipitation radar, severe weather alerts, air quality, and pollen levels on your Android device and home screen widgets.",
+                    text = "Displays dynamic illustrated weather forecasts, 10-day and hourly outlooks, live precipitation radar, severe weather alerts, air quality, and pollen levels on your Linux desktop.",
                     color = Color.White.copy(alpha = 0.92f),
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
@@ -1765,48 +1774,7 @@ private fun AboutHorizonDialog(
                     }
                     is UpdateCheckResult.UpdateAvailable -> {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0x2E38BDF8),
-                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = "Update available: ${res.latestVersion}",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                if (res.notes.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = res.notes,
-                                        color = Color.White.copy(alpha = 0.8f),
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF38BDF8),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            DesktopPlatform.openUrl(res.downloadUrl)
-                                        },
-                                ) {
-                                    Text(
-                                        text = "Download Update",
-                                        color = Color(0xFF07182E),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    )
-                                }
-                            }
-                        }
+                        InAppUpdateActionCard(update = res)
                     }
                     null -> Unit
                 }

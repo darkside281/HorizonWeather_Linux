@@ -20,20 +20,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EditLocationAlt
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +61,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.horizon.weather.data.DesktopPlatform
+import com.horizon.weather.data.ExtraStatus
 import com.horizon.weather.data.GitHubUpdateChecker
+import com.horizon.weather.data.LinuxSystemDiagnostics
 import com.horizon.weather.data.LocationMode
+import com.horizon.weather.data.SystemDiagnosticsReport
 import com.horizon.weather.data.UpdateCheckResult
 import com.horizon.weather.model.HolidayCategory
 import com.horizon.weather.model.SavedLocation
@@ -63,6 +74,7 @@ import com.horizon.weather.model.WeatherSnapshot
 import com.horizon.weather.model.WindUnit
 import com.horizon.weather.model.formatTemp
 import com.horizon.weather.model.formatWind
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -108,7 +120,7 @@ fun TabbedSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("General", "Scene", "About")
+    val tabs = listOf("General", "Scene", "System", "About")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -221,7 +233,8 @@ fun TabbedSettingsSheet(
                             onToggleHolidayCategory = onToggleHolidayCategory,
                             onToggleDevAnimationBar = onToggleDevAnimationBar,
                         )
-                        2 -> AboutSettingsTab()
+                        2 -> SystemSettingsTab()
+                        3 -> AboutSettingsTab()
                     }
                 }
             }
@@ -580,6 +593,284 @@ private fun SceneSettingsTab(
 }
 
 @Composable
+private fun SystemSettingsTab() {
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<SystemDiagnosticsReport?>(null) }
+    var isScanning by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        isScanning = true
+        report = LinuxSystemDiagnostics.inspectSystem()
+        isScanning = false
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsSectionLabel("Detected Environment")
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.10f),
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(enabled = !isScanning) {
+                    scope.launch {
+                        isScanning = true
+                        report = LinuxSystemDiagnostics.inspectSystem()
+                        isScanning = false
+                    }
+                },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isScanning) {
+                    CircularProgressIndicator(
+                        color = Color(0xFF7CE8FF),
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(12.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Re-check",
+                        tint = Color(0xFF7CE8FF),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (isScanning) "Scanning..." else "Re-check",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val current = report
+    if (current == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(color = Color(0xFF39C4F0), strokeWidth = 2.dp)
+        }
+        return
+    }
+
+    // Detected OS / DE / Session / Package card
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        SystemInfoRow("Operating System", current.osName)
+        SystemInfoRow("Desktop / WM", current.desktopEnv)
+        SystemInfoRow("Display Session", current.sessionType)
+        SystemInfoRow("Package Format", current.packageFormat)
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    val installedCount = current.checks.count { it.status == ExtraStatus.INSTALLED }
+    SettingsSectionLabel("Extras & Compatibility ($installedCount/${current.checks.size} Ready)")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        current.checks.forEach { check ->
+            val (icon, tint, badgeText, badgeBg) = when (check.status) {
+                ExtraStatus.INSTALLED -> Quadruple(
+                    Icons.Rounded.CheckCircle,
+                    Color(0xFF69F0AE),
+                    "Installed",
+                    Color(0x2669F0AE),
+                )
+                ExtraStatus.OPTIONAL_MISSING -> Quadruple(
+                    Icons.Rounded.Info,
+                    Color(0xFFFFD54F),
+                    "Optional",
+                    Color(0x26FFD54F),
+                )
+                ExtraStatus.MISSING -> Quadruple(
+                    Icons.Rounded.Warning,
+                    Color(0xFFFF8A80),
+                    "Missing",
+                    Color(0x26FF8A80),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = check.name,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = check.detail,
+                            color = Color.White.copy(alpha = 0.64f),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(badgeBg)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            color = tint,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (!check.fixHint.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = check.fixHint,
+                        color = Color(0xFF9BE7FF).copy(alpha = 0.88f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x1A39C4F0))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+                if (!check.fixCommand.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CopyCommandBox(command = check.fixCommand)
+                }
+            }
+        }
+    }
+
+    if (!current.suggestedInstallCommand.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(14.dp))
+        SettingsSectionLabel("Install All Missing Extras")
+        Spacer(modifier = Modifier.height(6.dp))
+        CopyCommandBox(command = current.suggestedInstallCommand)
+    }
+}
+
+@Composable
+private fun CopyCommandBox(command: String) {
+    val scope = rememberCoroutineScope()
+    var copied by remember(command) { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF071222))
+            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = command,
+            color = Color(0xFF7CE8FF),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (copied) Color(0x3369F0AE) else Color.White.copy(alpha = 0.10f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    DesktopPlatform.copyToClipboard(command)
+                    copied = true
+                    scope.launch {
+                        delay(1800L)
+                        copied = false
+                    }
+                },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    contentDescription = "Copy command",
+                    tint = if (copied) Color(0xFF69F0AE) else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (copied) "Copied" else "Copy",
+                    color = if (copied) Color(0xFF69F0AE) else Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun SystemInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.62f),
+            fontSize = 12.sp,
+        )
+        Text(
+            text = value,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun AboutSettingsTab() {
     val scope = rememberCoroutineScope()
     val currentVersion = DesktopPlatform.APP_VERSION
@@ -694,34 +985,8 @@ private fun AboutSettingsTab() {
                 )
             }
             is UpdateCheckResult.UpdateAvailable -> {
-                val ver = res.latestVersion.removePrefix("v").removePrefix("V")
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Update available: v$ver",
-                    color = Color(0xFFFFE082),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            DesktopPlatform.openUrl(res.downloadUrl)
-                        },
-                ) {
-                    Text(
-                        text = "Open Release v$ver",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 9.dp),
-                    )
-                }
+                InAppUpdateActionCard(update = res)
             }
             is UpdateCheckResult.Error -> {
                 Text(
@@ -732,6 +997,155 @@ private fun AboutSettingsTab() {
                 )
             }
             null -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun InAppUpdateActionCard(update: UpdateCheckResult.UpdateAvailable) {
+    val scope = rememberCoroutineScope()
+    val appImageFile = remember { DesktopPlatform.currentAppImageFile() }
+    val canSelfUpdate = appImageFile != null && update.isAppImageAsset
+    val ver = update.latestVersion.removePrefix("v").removePrefix("V")
+
+    var isDownloading by remember(update) { mutableStateOf(false) }
+    var progress by remember(update) { mutableFloatStateOf(0f) }
+    var statusText by remember(update) { mutableStateOf("") }
+    var updateInstalled by remember(update) { mutableStateOf(false) }
+    var errorMessage by remember(update) { mutableStateOf<String?>(null) }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0x2638BDF8),
+        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "Update available: v$ver",
+                color = Color(0xFFFFE082),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (update.notes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = update.notes,
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when {
+                isDownloading -> {
+                    Text(
+                        text = statusText.ifBlank { "Starting download..." },
+                        color = Color(0xFF7CE8FF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (progress >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = Color(0xFF38BDF8),
+                            trackColor = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            color = Color(0xFF38BDF8),
+                            trackColor = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+                }
+                updateInstalled && appImageFile != null -> {
+                    Text(
+                        text = "v$ver downloaded and applied!",
+                        color = Color(0xFF69F0AE),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF69F0AE),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { DesktopPlatform.restartAppImage(appImageFile) },
+                    ) {
+                        Text(
+                            text = "Restart to Apply v$ver",
+                            color = Color(0xFF07182E),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 9.dp),
+                        )
+                    }
+                }
+                else -> {
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            color = Color(0xFFFF8A80),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF38BDF8),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                if (canSelfUpdate && appImageFile != null) {
+                                    isDownloading = true
+                                    errorMessage = null
+                                    progress = 0f
+                                    statusText = "Connecting to GitHub..."
+                                    scope.launch {
+                                        val result = GitHubUpdateChecker.downloadAndInstallAppImage(
+                                            downloadUrl = update.downloadUrl,
+                                            targetAppImage = appImageFile,
+                                        ) { frac, label ->
+                                            progress = frac
+                                            statusText = label
+                                        }
+                                        isDownloading = false
+                                        result.onSuccess {
+                                            updateInstalled = true
+                                        }.onFailure { err ->
+                                            errorMessage = err.localizedMessage ?: "Download failed"
+                                        }
+                                    }
+                                } else {
+                                    DesktopPlatform.openUrl(update.downloadUrl)
+                                }
+                            },
+                    ) {
+                        Text(
+                            text = if (canSelfUpdate) "Download & Update to v$ver" else "Open Release v$ver",
+                            color = Color(0xFF07182E),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 9.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
