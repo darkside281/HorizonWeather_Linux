@@ -486,31 +486,24 @@ private fun TraySevenDayStrip(
                     size = 24.dp,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                if (day.precipChance >= 5) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Umbrella,
-                            contentDescription = null,
-                            tint = Color(0xFF7CE8FF),
-                            modifier = Modifier.size(10.dp),
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = "${day.precipChance}%",
-                            color = Color(0xFF9BE7FF),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
-                } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    val hasRain = day.precipChance > 0
+                    Icon(
+                        imageVector = Icons.Rounded.Umbrella,
+                        contentDescription = null,
+                        tint = if (hasRain) Color(0xFF7CE8FF) else Color.White.copy(alpha = 0.42f),
+                        modifier = Modifier.size(10.dp),
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
                     Text(
-                        text = "·",
-                        color = Color.White.copy(alpha = 0.35f),
-                        fontSize = 11.sp,
+                        text = "${day.precipChance}%",
+                        color = if (hasRain) Color(0xFF9BE7FF) else Color.White.copy(alpha = 0.48f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
