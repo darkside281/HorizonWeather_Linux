@@ -219,12 +219,21 @@ By default on some Noctalia setups, `[widget.tray]` is defined but not added to 
    ```
    *(You can confirm `"tray"` is active in the merged config with `noctalia config export`.)*
 
-### 2. Float the Horizon Tray Popups in Hyprland
+### 2. Float & Anchor the Horizon Tray Popups in Hyprland
 - **CachyOS Lua config (`~/.config/hypr/hyprland.lua`):** Add this rule to `~/.config/hypr/config/windowrules.lua`:
   ```lua
   hl.window_rule({ match = { title = "^(Horizon Quick Forecast|Horizon Menu)$" }, float = true })
   ```
-  *(Optional — if you use a top bar with focus-follows-mouse and want Hyprland to pin the floating popup right under the top-right tray area, you can also add `move = "100%-w-12 44"` to the rule.)*
+  **Recommended for top-bar setups (Noctalia / Waybar) with focus-follows-mouse:** Anchor the popup right under the cursor at the top bar so moving your mouse down from the tray icon doesn't cross a background window and steal focus:
+  ```lua
+  hl.window_rule({
+      match           = { title = "^(Horizon Quick Forecast|Horizon Menu)$" },
+      float           = true,
+      persistent_size = false,
+      no_anim         = true,
+      move            = { "max(8, min(cursor_x - (window_w*0.50), monitor_w - window_w - 8))", "26" },
+  })
+  ```
 - **Standard `.conf` config (`~/.config/hypr/hyprland.conf`):**
   ```ini
   windowrule = float, title:^(Horizon Quick Forecast|Horizon Menu)$

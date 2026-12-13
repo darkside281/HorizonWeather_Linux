@@ -81,8 +81,13 @@ fun main(args: Array<String>) {
     val menuHeight = 132
 
     fun computeTrayCoords(w: Int, h: Int, clickX: Int = 0, clickY: Int = 0): Pair<Int, Int>? {
+        // Use defaultScreenDevice.defaultConfiguration.bounds instead of maximumWindowBounds
+        // to avoid slow X11 _NET_WORKAREA / _NET_WM_STRUT_PARTIAL queries on XWayland/Hyprland.
         val bounds = runCatching {
-            GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+            GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .defaultScreenDevice
+                .defaultConfiguration
+                .bounds
         }.getOrNull() ?: return null
         val targetX = if (clickX > 0) {
             (clickX - w / 2).coerceIn(bounds.x + 8, (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x))
@@ -99,10 +104,10 @@ fun main(args: Array<String>) {
             prefersTopBar
         }
         val targetY = if (isTopBar) {
-            val anchorY = if (clickY > 0) clickY + 12 else bounds.y + 12
+            val anchorY = if (clickY > 0) clickY + 12 else bounds.y + 36
             anchorY.coerceIn(bounds.y + 8, (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y))
         } else {
-            (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y)
+            (bounds.y + bounds.height - h - 56).coerceAtLeast(bounds.y)
         }
         return targetX to targetY
     }
@@ -127,11 +132,13 @@ fun main(args: Array<String>) {
     fun hidePopup() {
         isPopupVisible = false
         popupHasGainedFocus = false
+        popupAwtWindow?.isVisible = false
     }
 
     fun hideContextMenu() {
         isContextMenuVisible = false
         menuHasGainedFocus = false
+        menuAwtWindow?.isVisible = false
     }
 
     fun showMainWindow() {
@@ -170,9 +177,14 @@ fun main(args: Array<String>) {
                 pendingPopupCoords = coords
                 if (coords != null) {
                     popupWindowState.position = WindowPosition(coords.first.dp, coords.second.dp)
-                    popupAwtWindow?.setLocation(coords.first, coords.second)
                 }
                 isPopupVisible = true
+                popupAwtWindow?.let { win ->
+                    if (coords != null) win.setLocation(coords.first, coords.second)
+                    win.isVisible = true
+                    win.toFront()
+                    win.requestFocus()
+                }
             }
         }
     }
@@ -189,9 +201,14 @@ fun main(args: Array<String>) {
                 pendingMenuCoords = coords
                 if (coords != null) {
                     menuWindowState.position = WindowPosition(coords.first.dp, coords.second.dp)
-                    menuAwtWindow?.setLocation(coords.first, coords.second)
                 }
                 isContextMenuVisible = true
+                menuAwtWindow?.let { win ->
+                    if (coords != null) win.setLocation(coords.first, coords.second)
+                    win.isVisible = true
+                    win.toFront()
+                    win.requestFocus()
+                }
             }
         }
     }
@@ -272,6 +289,9 @@ fun main(args: Array<String>) {
     ) {
         LaunchedEffect(window) {
             popupAwtWindow = window
+            if (!window.isDisplayable) {
+                runCatching { window.addNotify() }
+            }
         }
 
         DisposableEffect(window) {
@@ -342,6 +362,9 @@ fun main(args: Array<String>) {
     ) {
         LaunchedEffect(window) {
             menuAwtWindow = window
+            if (!window.isDisplayable) {
+                runCatching { window.addNotify() }
+            }
         }
 
         DisposableEffect(window) {
