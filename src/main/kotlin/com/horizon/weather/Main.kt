@@ -26,6 +26,7 @@ import com.horizon.weather.data.DesktopPlatform
 import com.horizon.weather.data.DesktopWidgetConfig
 import com.horizon.weather.data.KdePlasmoidManager
 import com.horizon.weather.data.LinuxSniTray
+import com.horizon.weather.data.SingleInstanceGuard
 import com.horizon.weather.model.formatTemp
 import com.horizon.weather.ui.theme.HorizonWeatherTheme
 import com.horizon.weather.ui.weather.TrayContextMenuContent
@@ -45,8 +46,13 @@ import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import javax.swing.SwingUtilities
 
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
     val startHidden = args.any { it == "--hidden" || it == "--minimized" || it == "-h" }
+    if (!SingleInstanceGuard.tryAcquireOrNotifyExisting(startHidden)) {
+        return
+    }
+
+    application {
     val viewModel = remember { WeatherViewModel() }
     val state by viewModel.uiState.collectAsState()
     val appIcon = remember { BitmapPainter(createHorizonIconBitmap(128).toComposeImageBitmap()) }
@@ -91,11 +97,11 @@ fun main(args: Array<String>) = application {
     var menuPos by remember { mutableStateOf(computeBottomRightPosition(menuWidth, menuHeight)) }
 
     fun showMainWindow() {
-        isPopupVisible = false
-        isContextMenuVisible = false
-        isWindowVisible = true
-        windowState.isMinimized = false
         SwingUtilities.invokeLater {
+            isPopupVisible = false
+            isContextMenuVisible = false
+            isWindowVisible = true
+            windowState.isMinimized = false
             awtWindow?.let { win ->
                 win.isVisible = true
                 win.extendedState = win.extendedState and java.awt.Frame.ICONIFIED.inv()
@@ -150,6 +156,7 @@ fun main(args: Array<String>) = application {
     }
 
     DisposableEffect(Unit) {
+        SingleInstanceGuard.setOnActivate { showMainWindow() }
         sniTray.start()
         if (DesktopPlatform.isKdeDesktop() || KdePlasmoidManager.isInstalled()) {
             KdePlasmoidManager.startLocalWidgetServer()
@@ -157,6 +164,7 @@ fun main(args: Array<String>) = application {
         onDispose {
             KdePlasmoidManager.stopLocalWidgetServer()
             sniTray.stop()
+            SingleInstanceGuard.release()
         }
     }
 
@@ -340,6 +348,7 @@ fun main(args: Array<String>) = application {
         HorizonWeatherTheme(darkTheme = true) {
             WeatherScreen(viewModel = viewModel)
         }
+    }
     }
 }
 

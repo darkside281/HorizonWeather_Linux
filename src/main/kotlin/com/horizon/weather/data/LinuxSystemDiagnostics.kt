@@ -127,13 +127,14 @@ object LinuxSystemDiagnostics {
                 val hyprDir = resolveHyprConfigDir()
                 val hasFloatRule = hasHyprlandFloatRule(hyprDir)
                 val usesLuaConfig = File(hyprDir, "hyprland.lua").exists() ||
-                    File(hyprDir, "windowrules.lua").exists()
+                    File(hyprDir, "windowrules.lua").exists() ||
+                    File(hyprDir, "config/windowrules.lua").exists()
                 val ruleSnippet = if (usesLuaConfig) {
                     "hl.window_rule({ match = { title = \"^(Horizon Quick Forecast|Horizon Menu)$\" }, float = true })"
                 } else {
-                    "windowrulev2 = float, title:^(Horizon Quick Forecast|Horizon Menu)$"
+                    "windowrule = float, title:^(Horizon Quick Forecast|Horizon Menu)$"
                 }
-                val targetFileLabel = if (usesLuaConfig) "windowrules.lua / hyprland.lua" else "hyprland.conf"
+                val targetFileLabel = if (usesLuaConfig) "config/windowrules.lua (or hyprland.lua)" else "hyprland.conf"
                 checks += SystemExtraCheck(
                     name = "Hyprland Popup Float Rule",
                     status = if (hasFloatRule) ExtraStatus.INSTALLED else ExtraStatus.OPTIONAL_MISSING,

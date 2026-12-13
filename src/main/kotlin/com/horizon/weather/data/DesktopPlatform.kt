@@ -5,7 +5,7 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.15"
+    const val APP_VERSION = "1.0.16"
 
     fun isKdeDesktop(): Boolean {
         val current = System.getenv("XDG_CURRENT_DESKTOP").orEmpty()
@@ -23,6 +23,8 @@ object DesktopPlatform {
 
     fun restartAppImage(appImageFile: File) {
         runCatching {
+            SingleInstanceGuard.release()
+            KdePlasmoidManager.stopLocalWidgetServer()
             val pb = ProcessBuilder(appImageFile.absolutePath)
             pb.environment().remove("LD_LIBRARY_PATH")
             pb.environment().remove("APPIMAGE")

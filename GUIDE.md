@@ -188,3 +188,48 @@ Click **⚙** in the top bar (or in the Quick Forecast tray popup) to open Setti
 ### About Tab
 - Displays your installed version and a **`Check for Updates`** button.
 - When running as an **AppImage**, new GitHub releases can be downloaded right inside the app with a live progress bar and applied with **`Restart to Apply`** (Gear Lever `.zsync` updates are also supported).
+
+---
+
+## 8. Hyprland + Noctalia Setup Guide (CachyOS Lua)
+
+Horizon Weather's system tray icon and Quick Forecast popup work cleanly on **Hyprland** (including CachyOS setups with **Noctalia** and Lua configs). Follow these two quick steps if the tray icon is hidden or the popup tiles instead of floating:
+
+### 1. Enable the System Tray Widget in Noctalia
+By default on some Noctalia setups, `[widget.tray]` is defined but not added to the bar, so `StatusNotifierItem` icons (including Horizon Weather) are active on D-Bus but hidden.
+
+1. Ensure `[widget.tray]` exists in `~/.config/noctalia/config.toml` (set `show_tooltip = true` if you want weather hover tooltips):
+   ```toml
+   [widget.tray]
+   capsule = false
+   show_tooltip = true
+   type = "tray"
+   ```
+2. Add `"tray"` to `[bar.default]`'s `end` (or `start`/`center`) array in `~/.config/noctalia/config.toml`:
+   ```toml
+   [bar.default]
+   # Add "tray" where you want tray icons to appear:
+   end = [ "tray", "localsend", "home", "volume", "network", "weather", "battery", "clock", "session" ]
+   ```
+   > **Important Noctalia gotcha (`settings.toml` override):** If you have ever edited bar settings through Noctalia's Settings GUI, Noctalia saves runtime overrides in `~/.local/state/noctalia/settings.toml`, which takes precedence over `~/.config/noctalia/config.toml`. Check if `[bar.default]` → `end = [...]` exists in `~/.local/state/noctalia/settings.toml` and add `"tray"` there too (or add the Tray widget directly through Noctalia's Settings UI).
+3. Validate and reload Noctalia:
+   ```bash
+   noctalia config validate ~/.config/noctalia/config.toml
+   noctalia msg config-reload
+   ```
+   *(You can confirm `"tray"` is active in the merged config with `noctalia config export`.)*
+
+### 2. Float the Horizon Tray Popups in Hyprland
+- **CachyOS Lua config (`~/.config/hypr/hyprland.lua`):** Add this rule to `~/.config/hypr/config/windowrules.lua`:
+  ```lua
+  hl.window_rule({ match = { title = "^(Horizon Quick Forecast|Horizon Menu)$" }, float = true })
+  ```
+- **Standard `.conf` config (`~/.config/hypr/hyprland.conf`):**
+  ```ini
+  windowrule = float, title:^(Horizon Quick Forecast|Horizon Menu)$
+  ```
+- Then reload Hyprland:
+  ```bash
+  hyprctl reload
+  ```
+
