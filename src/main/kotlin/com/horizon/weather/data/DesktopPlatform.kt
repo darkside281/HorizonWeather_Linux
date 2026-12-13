@@ -5,7 +5,7 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.16"
+    const val APP_VERSION = "1.0.17"
 
     fun isKdeDesktop(): Boolean {
         val current = System.getenv("XDG_CURRENT_DESKTOP").orEmpty()

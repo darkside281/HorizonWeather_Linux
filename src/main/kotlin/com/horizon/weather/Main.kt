@@ -61,10 +61,14 @@ fun main(args: Array<String>) {
     var awtWindow by remember { mutableStateOf<ComposeWindow?>(null) }
 
     var isPopupVisible by remember { mutableStateOf(false) }
-    var lastPopupOpenedMs by remember { mutableLongStateOf(0L) }
+    var popupAwtWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+    var popupHasGainedFocus by remember { mutableStateOf(false) }
+    var popupFocusGainedMs by remember { mutableLongStateOf(0L) }
 
     var isContextMenuVisible by remember { mutableStateOf(false) }
-    var lastMenuOpenedMs by remember { mutableLongStateOf(0L) }
+    var menuAwtWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+    var menuHasGainedFocus by remember { mutableStateOf(false) }
+    var menuFocusGainedMs by remember { mutableLongStateOf(0L) }
 
     val windowState = rememberWindowState(
         size = DpSize(1040.dp, 780.dp),
@@ -76,30 +80,64 @@ fun main(args: Array<String>) {
     val menuWidth = 210
     val menuHeight = 132
 
-    fun computeBottomRightPosition(w: Int, h: Int, clickX: Int = 0): WindowPosition {
+    fun computeTrayCoords(w: Int, h: Int, clickX: Int = 0, clickY: Int = 0): Pair<Int, Int>? {
         val bounds = runCatching {
             GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-        }.getOrNull()
-        return if (bounds != null) {
-            val targetX = if (clickX > 0) {
-                (clickX - w / 2).coerceIn(bounds.x + 8, (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x))
-            } else {
-                (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x)
-            }
-            val targetY = (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y)
-            WindowPosition(targetX.dp, targetY.dp)
+        }.getOrNull() ?: return null
+        val targetX = if (clickX > 0) {
+            (clickX - w / 2).coerceIn(bounds.x + 8, (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x))
         } else {
-            WindowPosition(Alignment.BottomEnd)
+            (bounds.x + bounds.width - w - 12).coerceAtLeast(bounds.x)
         }
+        val desktopLower = (System.getenv("XDG_CURRENT_DESKTOP") ?: "").lowercase()
+        val prefersTopBar = desktopLower.contains("hyprland") ||
+            desktopLower.contains("sway") ||
+            desktopLower.contains("gnome")
+        val isTopBar = if (clickY > 0) {
+            clickY < bounds.y + bounds.height / 2
+        } else {
+            prefersTopBar
+        }
+        val targetY = if (isTopBar) {
+            val anchorY = if (clickY > 0) clickY + 12 else bounds.y + 12
+            anchorY.coerceIn(bounds.y + 8, (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y))
+        } else {
+            (bounds.y + bounds.height - h - 12).coerceAtLeast(bounds.y)
+        }
+        return targetX to targetY
     }
 
-    var popupPos by remember { mutableStateOf(computeBottomRightPosition(popupWidth, popupHeight)) }
-    var menuPos by remember { mutableStateOf(computeBottomRightPosition(menuWidth, menuHeight)) }
+    fun initialTrayWindowPosition(w: Int, h: Int): WindowPosition {
+        val coords = computeTrayCoords(w, h)
+        return if (coords != null) WindowPosition(coords.first.dp, coords.second.dp) else WindowPosition(Alignment.BottomEnd)
+    }
+
+    val popupWindowState = rememberWindowState(
+        size = DpSize(popupWidth.dp, popupHeight.dp),
+        position = initialTrayWindowPosition(popupWidth, popupHeight),
+    )
+    val menuWindowState = rememberWindowState(
+        size = DpSize(menuWidth.dp, menuHeight.dp),
+        position = initialTrayWindowPosition(menuWidth, menuHeight),
+    )
+
+    var pendingPopupCoords by remember { mutableStateOf(computeTrayCoords(popupWidth, popupHeight)) }
+    var pendingMenuCoords by remember { mutableStateOf(computeTrayCoords(menuWidth, menuHeight)) }
+
+    fun hidePopup() {
+        isPopupVisible = false
+        popupHasGainedFocus = false
+    }
+
+    fun hideContextMenu() {
+        isContextMenuVisible = false
+        menuHasGainedFocus = false
+    }
 
     fun showMainWindow() {
         SwingUtilities.invokeLater {
-            isPopupVisible = false
-            isContextMenuVisible = false
+            hidePopup()
+            hideContextMenu()
             isWindowVisible = true
             windowState.isMinimized = false
             awtWindow?.let { win ->
@@ -112,7 +150,7 @@ fun main(args: Array<String>) {
     }
 
     fun toggleMainWindow() {
-        isContextMenuVisible = false
+        hideContextMenu()
         if (isWindowVisible && !windowState.isMinimized) {
             isWindowVisible = false
         } else {
@@ -122,12 +160,18 @@ fun main(args: Array<String>) {
 
     fun toggleTrayPopup(clickX: Int, clickY: Int) {
         SwingUtilities.invokeLater {
-            isContextMenuVisible = false
+            hideContextMenu()
             if (isPopupVisible) {
-                isPopupVisible = false
+                hidePopup()
             } else {
-                lastPopupOpenedMs = System.currentTimeMillis()
-                popupPos = computeBottomRightPosition(popupWidth, popupHeight, clickX)
+                popupHasGainedFocus = false
+                popupFocusGainedMs = 0L
+                val coords = computeTrayCoords(popupWidth, popupHeight, clickX, clickY)
+                pendingPopupCoords = coords
+                if (coords != null) {
+                    popupWindowState.position = WindowPosition(coords.first.dp, coords.second.dp)
+                    popupAwtWindow?.setLocation(coords.first, coords.second)
+                }
                 isPopupVisible = true
             }
         }
@@ -135,12 +179,18 @@ fun main(args: Array<String>) {
 
     fun toggleContextMenu(clickX: Int, clickY: Int) {
         SwingUtilities.invokeLater {
-            isPopupVisible = false
+            hidePopup()
             if (isContextMenuVisible) {
-                isContextMenuVisible = false
+                hideContextMenu()
             } else {
-                lastMenuOpenedMs = System.currentTimeMillis()
-                menuPos = computeBottomRightPosition(menuWidth, menuHeight, clickX)
+                menuHasGainedFocus = false
+                menuFocusGainedMs = 0L
+                val coords = computeTrayCoords(menuWidth, menuHeight, clickX, clickY)
+                pendingMenuCoords = coords
+                if (coords != null) {
+                    menuWindowState.position = WindowPosition(coords.first.dp, coords.second.dp)
+                    menuAwtWindow?.setLocation(coords.first, coords.second)
+                }
                 isContextMenuVisible = true
             }
         }
@@ -200,123 +250,145 @@ fun main(args: Array<String>) {
         KdePlasmoidManager.writeLiveState(snap, state.unit, state.windUnit, widgetConfig)
     }
 
-    // Horizon Quick Forecast Popup (opaque undecorated window so Wayland/XWayland renders crisply, never black)
-    if (isPopupVisible) {
-        val popupWindowState = rememberWindowState(
-            size = DpSize(popupWidth.dp, popupHeight.dp),
-            position = popupPos,
-        )
-        Window(
-            onCloseRequest = { isPopupVisible = false },
-            state = popupWindowState,
-            title = "Horizon Quick Forecast",
-            icon = appIcon,
-            undecorated = true,
-            transparent = false,
-            resizable = false,
-            alwaysOnTop = true,
-            onPreviewKeyEvent = { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                    isPopupVisible = false
-                    true
-                } else {
-                    false
-                }
-            },
-        ) {
-            DisposableEffect(window) {
-                val focusListener = object : WindowFocusListener {
-                    override fun windowGainedFocus(e: WindowEvent?) = Unit
-                    override fun windowLostFocus(e: WindowEvent?) {
-                        val elapsed = System.currentTimeMillis() - lastPopupOpenedMs
-                        if (elapsed > 350L) {
-                            isPopupVisible = false
-                        }
+    // Horizon Quick Forecast Popup (kept mounted & toggled via visible for instant open on XWayland/Wayland)
+    Window(
+        onCloseRequest = { hidePopup() },
+        state = popupWindowState,
+        visible = isPopupVisible,
+        title = "Horizon Quick Forecast",
+        icon = appIcon,
+        undecorated = true,
+        transparent = false,
+        resizable = false,
+        alwaysOnTop = true,
+        onPreviewKeyEvent = { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                hidePopup()
+                true
+            } else {
+                false
+            }
+        },
+    ) {
+        LaunchedEffect(window) {
+            popupAwtWindow = window
+        }
+
+        DisposableEffect(window) {
+            val focusListener = object : WindowFocusListener {
+                override fun windowGainedFocus(e: WindowEvent?) {
+                    if (isPopupVisible) {
+                        popupHasGainedFocus = true
+                        popupFocusGainedMs = System.currentTimeMillis()
                     }
                 }
-                window.addWindowFocusListener(focusListener)
-                onDispose { window.removeWindowFocusListener(focusListener) }
-            }
 
-            LaunchedEffect(window) {
-                window.toFront()
-                window.requestFocus()
+                override fun windowLostFocus(e: WindowEvent?) {
+                    if (!isPopupVisible || !popupHasGainedFocus) return
+                    val elapsed = System.currentTimeMillis() - popupFocusGainedMs
+                    if (elapsed > 350L) {
+                        hidePopup()
+                    }
+                }
             }
+            window.addWindowFocusListener(focusListener)
+            onDispose { window.removeWindowFocusListener(focusListener) }
+        }
 
-            HorizonWeatherTheme(darkTheme = true) {
-                TrayWeatherPopupContent(
-                    state = state,
-                    onOpenSettings = {
-                        viewModel.openOptions()
-                        showMainWindow()
-                    },
-                    onOpenFullApp = { showMainWindow() },
-                    onRefresh = { viewModel.refreshLiveWeather() },
-                    onSwipeLocation = { delta -> viewModel.selectAdjacentLocation(delta) },
-                    onClose = { isPopupVisible = false },
-                )
+        LaunchedEffect(isPopupVisible, pendingPopupCoords) {
+            if (isPopupVisible) {
+                SwingUtilities.invokeLater {
+                    pendingPopupCoords?.let { (x, y) -> window.setLocation(x, y) }
+                    window.toFront()
+                    window.requestFocus()
+                }
             }
+        }
+
+        HorizonWeatherTheme(darkTheme = true) {
+            TrayWeatherPopupContent(
+                state = state,
+                onOpenSettings = {
+                    viewModel.openOptions()
+                    showMainWindow()
+                },
+                onOpenFullApp = { showMainWindow() },
+                onRefresh = { viewModel.refreshLiveWeather() },
+                onSwipeLocation = { delta -> viewModel.selectAdjacentLocation(delta) },
+                onClose = { hidePopup() },
+            )
         }
     }
 
-    // Horizon Right-Click Context Menu
-    if (isContextMenuVisible) {
-        val menuWindowState = rememberWindowState(
-            size = DpSize(menuWidth.dp, menuHeight.dp),
-            position = menuPos,
-        )
-        Window(
-            onCloseRequest = { isContextMenuVisible = false },
-            state = menuWindowState,
-            title = "Horizon Menu",
-            icon = appIcon,
-            undecorated = true,
-            transparent = false,
-            resizable = false,
-            alwaysOnTop = true,
-            onPreviewKeyEvent = { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                    isContextMenuVisible = false
-                    true
-                } else {
-                    false
-                }
-            },
-        ) {
-            DisposableEffect(window) {
-                val focusListener = object : WindowFocusListener {
-                    override fun windowGainedFocus(e: WindowEvent?) = Unit
-                    override fun windowLostFocus(e: WindowEvent?) {
-                        val elapsed = System.currentTimeMillis() - lastMenuOpenedMs
-                        if (elapsed > 250L) {
-                            isContextMenuVisible = false
-                        }
+    // Horizon Right-Click Context Menu (kept mounted & toggled via visible for instant open)
+    Window(
+        onCloseRequest = { hideContextMenu() },
+        state = menuWindowState,
+        visible = isContextMenuVisible,
+        title = "Horizon Menu",
+        icon = appIcon,
+        undecorated = true,
+        transparent = false,
+        resizable = false,
+        alwaysOnTop = true,
+        onPreviewKeyEvent = { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                hideContextMenu()
+                true
+            } else {
+                false
+            }
+        },
+    ) {
+        LaunchedEffect(window) {
+            menuAwtWindow = window
+        }
+
+        DisposableEffect(window) {
+            val focusListener = object : WindowFocusListener {
+                override fun windowGainedFocus(e: WindowEvent?) {
+                    if (isContextMenuVisible) {
+                        menuHasGainedFocus = true
+                        menuFocusGainedMs = System.currentTimeMillis()
                     }
                 }
-                window.addWindowFocusListener(focusListener)
-                onDispose { window.removeWindowFocusListener(focusListener) }
-            }
 
-            LaunchedEffect(window) {
-                window.toFront()
-                window.requestFocus()
+                override fun windowLostFocus(e: WindowEvent?) {
+                    if (!isContextMenuVisible || !menuHasGainedFocus) return
+                    val elapsed = System.currentTimeMillis() - menuFocusGainedMs
+                    if (elapsed > 250L) {
+                        hideContextMenu()
+                    }
+                }
             }
+            window.addWindowFocusListener(focusListener)
+            onDispose { window.removeWindowFocusListener(focusListener) }
+        }
 
-            HorizonWeatherTheme(darkTheme = true) {
-                TrayContextMenuContent(
-                    isMainWindowVisible = isWindowVisible,
-                    onToggleMainWindow = { toggleMainWindow() },
-                    onRefresh = {
-                        isContextMenuVisible = false
-                        viewModel.refreshLiveWeather()
-                    },
-                    onQuit = {
-                        isContextMenuVisible = false
-                        sniTray.stop()
-                        exitApplication()
-                    },
-                )
+        LaunchedEffect(isContextMenuVisible, pendingMenuCoords) {
+            if (isContextMenuVisible) {
+                SwingUtilities.invokeLater {
+                    pendingMenuCoords?.let { (x, y) -> window.setLocation(x, y) }
+                    window.toFront()
+                    window.requestFocus()
+                }
             }
+        }
+
+        HorizonWeatherTheme(darkTheme = true) {
+            TrayContextMenuContent(
+                isMainWindowVisible = isWindowVisible,
+                onToggleMainWindow = { toggleMainWindow() },
+                onRefresh = {
+                    hideContextMenu()
+                    viewModel.refreshLiveWeather()
+                },
+                onQuit = {
+                    hideContextMenu()
+                    sniTray.stop()
+                    exitApplication()
+                },
+            )
         }
     }
 

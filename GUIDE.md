@@ -224,6 +224,7 @@ By default on some Noctalia setups, `[widget.tray]` is defined but not added to 
   ```lua
   hl.window_rule({ match = { title = "^(Horizon Quick Forecast|Horizon Menu)$" }, float = true })
   ```
+  *(Optional — if you use a top bar with focus-follows-mouse and want Hyprland to pin the floating popup right under the top-right tray area, you can also add `move = "100%-w-12 44"` to the rule.)*
 - **Standard `.conf` config (`~/.config/hypr/hyprland.conf`):**
   ```ini
   windowrule = float, title:^(Horizon Quick Forecast|Horizon Menu)$
