@@ -103,17 +103,47 @@ object LinuxSystemDiagnostics {
                 )
             }
             "Hyprland" -> {
-                val hasBar = isCommandAvailable("waybar") || isCommandAvailable("ags") || isCommandAvailable("quickshell")
+                val hasBar = isTrayRegistered ||
+                    isCommandAvailable("waybar") ||
+                    isCommandAvailable("ags") ||
+                    isCommandAvailable("quickshell") ||
+                    isCommandAvailable("qs") ||
+                    isCommandAvailable("noctalia") ||
+                    isCommandAvailable("hyprpanel") ||
+                    isCommandAvailable("ironbar") ||
+                    isCommandAvailable("eww")
                 checks += SystemExtraCheck(
                     name = "Hyprland Status Bar Tray Host",
                     status = if (hasBar) ExtraStatus.INSTALLED else ExtraStatus.OPTIONAL_MISSING,
-                    detail = if (hasBar) {
-                        "Waybar / AGS / Quickshell detected"
+                    detail = if (isTrayRegistered) {
+                        "Active StatusNotifier tray host detected"
+                    } else if (hasBar) {
+                        "Status bar tray host detected in PATH"
                     } else {
-                        "No Waybar/AGS/Quickshell binary found in PATH"
+                        "No Waybar / Quickshell / Noctalia / AGS tray host detected"
                     },
-                    fixHint = "Add this rule to hyprland.conf so the tray popup floats cleanly:",
-                    fixCommand = "windowrulev2 = float, title:^(Horizon Quick Forecast|Horizon Menu)$",
+                )
+
+                val hyprDir = resolveHyprConfigDir()
+                val hasFloatRule = hasHyprlandFloatRule(hyprDir)
+                val usesLuaConfig = File(hyprDir, "hyprland.lua").exists() ||
+                    File(hyprDir, "windowrules.lua").exists()
+                val ruleSnippet = if (usesLuaConfig) {
+                    "hl.window_rule({ match = { title = \"^(Horizon Quick Forecast|Horizon Menu)$\" }, float = true })"
+                } else {
+                    "windowrulev2 = float, title:^(Horizon Quick Forecast|Horizon Menu)$"
+                }
+                val targetFileLabel = if (usesLuaConfig) "windowrules.lua / hyprland.lua" else "hyprland.conf"
+                checks += SystemExtraCheck(
+                    name = "Hyprland Popup Float Rule",
+                    status = if (hasFloatRule) ExtraStatus.INSTALLED else ExtraStatus.OPTIONAL_MISSING,
+                    detail = if (hasFloatRule) {
+                        "Float rule found in ~/.config/hypr/ — tray popup floats cleanly"
+                    } else {
+                        "Recommended so the tray popup floats instead of tiling"
+                    },
+                    fixHint = if (hasFloatRule) null else "Add this rule to $targetFileLabel, then run `hyprctl reload`:",
+                    fixCommand = if (hasFloatRule) null else ruleSnippet,
                 )
             }
             "Sway" -> {
@@ -274,6 +304,27 @@ object LinuxSystemDiagnostics {
         return path.split(File.pathSeparatorChar).any { dir ->
             dir.isNotBlank() && File(dir, cmd).let { it.exists() && it.canExecute() }
         }
+    }
+
+    private fun resolveHyprConfigDir(): File {
+        val xdg = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
+        val base = if (xdg != null) File(xdg) else File(System.getProperty("user.home"), ".config")
+        return File(base, "hypr")
+    }
+
+    private fun hasHyprlandFloatRule(hyprDir: File): Boolean {
+        if (!hyprDir.exists() || !hyprDir.isDirectory) return false
+        return runCatching {
+            hyprDir.walkTopDown()
+                .maxDepth(3)
+                .filter { it.isFile && (it.name.endsWith(".conf") || it.name.endsWith(".lua")) }
+                .any { file ->
+                    runCatching {
+                        val text = file.readText()
+                        text.contains("Horizon Quick Forecast", ignoreCase = true)
+                    }.getOrDefault(false)
+                }
+        }.getOrDefault(false)
     }
 
     private fun hasGnomeAppIndicatorExtension(): Boolean {
