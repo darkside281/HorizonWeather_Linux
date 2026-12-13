@@ -68,7 +68,7 @@ Plain-English activity scores so you can plan your day without decoding raw weat
 ## 3. Precipitation, Live Radar & Air Quality
 
 <p align="center">
-  <img src="screenshots/radar-and-details.jpg" alt="Precipitation, Air Quality, Live Radar, Sun and Moon, and Metrics" width="820" />
+  <img src="screenshots/radar-and-details.png" alt="Precipitation, Air Quality, Live Radar, Sun and Moon, and Metrics" width="820" />
 </p>
 
 ### Next-Hour Rain & Precipitation Chart

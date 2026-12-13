@@ -23,7 +23,7 @@
 
 | Live Radar, AQI & Sun/Moon | Taskbar Quick Forecast Popup |
 | :---: | :---: |
-| ![Radar and Details](screenshots/radar-and-details.jpg) | <img src="screenshots/tray-quick-forecast.png" alt="Taskbar Quick Forecast Popup" width="380" /> |
+| ![Radar and Details](screenshots/radar-and-details.png) | <img src="screenshots/tray-quick-forecast.png" alt="Taskbar Quick Forecast Popup" width="380" /> |
 
 | Settings (General) | Settings (KDE Widget) | Settings (System Diagnostics) |
 | :---: | :---: | :---: |
