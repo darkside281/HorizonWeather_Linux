@@ -39,6 +39,8 @@ private data class DesktopPrefsData(
     val seasonalDecorEnabled: Boolean = true,
     val enabledHolidayCategories: Set<String>? = null,
     val alertNotificationsEnabled: Boolean = false,
+    val majorWarningsEnabled: Boolean = false,
+    val everydayAlertsEnabled: Boolean = false,
     val lastNotifKey: String = "",
     val lastNotifTimeMs: Long = 0L,
     val widgetAlwaysOnTop: Boolean = false,
@@ -177,8 +179,30 @@ object WeatherPreferences {
         return raw.mapNotNull { name -> runCatching { HolidayCategory.valueOf(name) }.getOrNull() }.toSet()
     }
 
-    fun saveAlertNotificationsEnabled(enabled: Boolean) = update { it.copy(alertNotificationsEnabled = enabled) }
-    fun loadAlertNotificationsEnabled(): Boolean = load().alertNotificationsEnabled
+    fun saveAlertNotificationsEnabled(enabled: Boolean) = update {
+        it.copy(
+            alertNotificationsEnabled = enabled,
+            majorWarningsEnabled = enabled,
+            everydayAlertsEnabled = enabled,
+        )
+    }
+    fun loadAlertNotificationsEnabled(): Boolean = load().let { it.majorWarningsEnabled || it.everydayAlertsEnabled || it.alertNotificationsEnabled }
+
+    fun saveMajorWarningsEnabled(enabled: Boolean) = update {
+        it.copy(
+            majorWarningsEnabled = enabled,
+            alertNotificationsEnabled = enabled || it.everydayAlertsEnabled,
+        )
+    }
+    fun loadMajorWarningsEnabled(): Boolean = load().let { it.majorWarningsEnabled || it.alertNotificationsEnabled }
+
+    fun saveEverydayAlertsEnabled(enabled: Boolean) = update {
+        it.copy(
+            everydayAlertsEnabled = enabled,
+            alertNotificationsEnabled = it.majorWarningsEnabled || enabled,
+        )
+    }
+    fun loadEverydayAlertsEnabled(): Boolean = load().let { it.everydayAlertsEnabled || it.alertNotificationsEnabled }
 
     fun saveLastNotification(key: String, timestampMs: Long) = update {
         it.copy(lastNotifKey = key, lastNotifTimeMs = timestampMs)

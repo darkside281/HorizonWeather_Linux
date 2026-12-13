@@ -980,15 +980,20 @@ fun WeatherBriefCard(
         }
         val skyWord = when (snapshot.condition) {
             WeatherCondition.SUNNY -> "sunny"
+            WeatherCondition.PARTLY_CLOUDY -> "partly cloudy"
             WeatherCondition.CLEAR_NIGHT -> "clear"
             WeatherCondition.GOLDEN_HOUR -> "bright"
             WeatherCondition.MOSTLY_CLOUDY -> "cloudy"
+            WeatherCondition.OVERCAST -> "overcast"
             WeatherCondition.FOGGY -> "foggy"
             WeatherCondition.DRIZZLE -> "drizzly"
             WeatherCondition.LIGHT_RAIN -> "showery"
             WeatherCondition.RAINY -> "rainy"
+            WeatherCondition.SLEET -> "icy and sleety"
             WeatherCondition.THUNDERSTORM -> "stormy"
+            WeatherCondition.HAIL -> "stormy with hail"
             WeatherCondition.SNOWY -> "snowy"
+            WeatherCondition.HEAVY_SNOW -> "snowy and wintry"
         }
 
         val next12 = snapshot.hourly.filter { !it.isSunset }.take(12)

@@ -5,34 +5,44 @@
 <h1 align="center">Horizon Weather (Linux)</h1>
 
 <p align="center">
-  A native Linux desktop port of <strong>Horizon Weather</strong>, built with <strong>Kotlin</strong> and <strong>Compose Multiplatform (JVM Desktop)</strong> and packaged as a standalone <strong>AppImage</strong>.
+  A native Linux desktop port of <strong>Horizon Weather</strong>, built with <strong>Kotlin</strong> and <strong>Compose Multiplatform (JVM Desktop)</strong> and packaged as a standalone <strong>AppImage</strong> and <strong>Flatpak</strong>.
+</p>
+
+<p align="center">
+  📖 <strong><a href="GUIDE.md">Read the Full User Guide (GUIDE.md)</a></strong> — walkthrough of every card, icon, tray popup, KDE widget, and setting.
 </p>
 
 > [!NOTE]
-> **Compatibility:** Only tested on **CachyOS** (Arch-based, KDE Plasma). It should work on other x86_64 Linux distributions with `libayatana-appindicator3` / `StatusNotifierItem` support, though other distros and desktop environments are currently untested.
+> **Compatibility:** Only tested on **CachyOS** (Arch-based, KDE Plasma 6). Uses pure-JVM D-Bus `StatusNotifierItem` (no native `libayatana` / GTK tray `.so` dependencies), so it should also work on other x86_64 Linux distros and desktops; check **Settings → System** inside the app for distro-specific extras and copyable install commands.
 
 ## Screenshots
 
-| Illustrated Landscape & Forecast | Live Radar, AQI & Sun/Moon |
+| Daytime Landscape, Weather Brief & Forecast | Nighttime Landscape & Seasonal Lights |
 | :---: | :---: |
-| ![Main Overview](screenshots/main-overview.jpg) | ![Radar and Details](screenshots/radar-and-details.jpg) |
+| ![Daytime Overview](screenshots/day-overview.png) | ![Nighttime Overview](screenshots/main-overview.jpg) |
 
-<p align="center">
-  <img src="screenshots/settings.png" alt="Settings" width="680" />
-</p>
+| Live Radar, AQI & Sun/Moon | Taskbar Quick Forecast Popup |
+| :---: | :---: |
+| ![Radar and Details](screenshots/radar-and-details.jpg) | <img src="screenshots/tray-quick-forecast.png" alt="Taskbar Quick Forecast Popup" width="380" /> |
+
+| Settings (General) | Settings (KDE Widget) | Settings (System Diagnostics) |
+| :---: | :---: | :---: |
+| ![Settings General](screenshots/settings.png) | ![Settings Widget](screenshots/settings-widget.png) | ![Settings System](screenshots/settings-system.png) |
 
 ## Features
 
-- **Animated Procedural Alpine Landscape:** Dynamic sky palettes, celestial bodies (sun & live moon phases), weather particles (rain, snow, lightning, clouds, fog), and optional seasonal decorations.
-- **Live Open-Meteo Forecasts:** Hourly, 48-hour, and multi-day forecasts with temperature (°C / °F) and wind/distance (km/h & km or mph & miles) toggles — no API key required.
-- **Interactive Live Weather Radar:** Keyless dark map with live RainViewer precipitation & infrared satellite cloud layers, zoom controls, fullscreen view, and one-click **Open Windy** in your browser.
-- **Air Quality, Pollen & Alerts:** European AQI, PM2.5, tree/grass/weed pollen breakdown, severe weather alerts, and optional desktop notifications (`notify-send`).
-- **Location Management:** Automatic IP geolocation + Nominatim reverse geocoding, city/postcode search, manual coordinate entry, and multiple saved locations.
-- **Taskbar System Tray & Autostart:**
-  - Crisp monochrome system tray icon via native Linux `StatusNotifierItem`.
-  - **Start on Login (Hidden)** option in **Settings → General** (manages `~/.config/autostart/horizon-weather.desktop` with `--hidden`).
-  - **Minimize to Taskbar Tray** when closing the window.
-- **In-App Update Checker:** Check GitHub Releases directly from **Settings → About**.
+- **Animated Procedural Alpine Landscape:** 15 weather conditions (*Clear Sky, Partly Cloudy, Mostly Cloudy, Overcast, Golden Hour, Drizzle, Light Rain, Rain, Sleet, Thunderstorms, Hailstorm, Snow Flurries, Heavy Snow / Blizzard, Foggy, Clear Night*), live Sun & Moon arcs, frost overlay, wind-reactive trees/smoke, interactive taps, and 15 optional global holiday & seasonal scenes.
+- **Live Open-Meteo Forecasts:** Collapsible **Weather Brief**, hourly + 7-day expandable hourly forecast, remaining-hours Today accuracy, 10-day forecast, Yesterday & Last Year comparisons, Outdoor Comfort scores, Wind compass & Beaufort scale, and 28-day Lunar Calendar — no API key required.
+- **Interactive Live Weather Radar:** Auto-loading keyless Esri Dark Gray map with live RainViewer precipitation & cloud layers, zoom controls, fullscreen mode, and one-click **Open Windy**.
+- **Air Quality, Pollen & Desktop Alert Popups:** European AQI, PM2.5/PM10/NO₂, tree/grass/weed pollen breakdown, and split desktop notification toggles (**Major Weather Warnings** & **Everyday Rain & Frost Alerts**) with a built-in **Send Test** button.
+- **Native D-Bus Taskbar Tray & Quick Forecast Popup:**
+  - Pure-JVM `org.kde.StatusNotifierItem` (`ItemIsMenu = false`): **left-click** opens the Horizon Quick Forecast popup (**7 Days** & **Details** tabs), **right-click** opens the compact Horizon menu, and **middle-click** refreshes.
+  - **Start on Login (Hidden)** (`--hidden`) and **Minimize to Taskbar Tray** options in **Settings → General**.
+- **Built-in KDE Plasma 6 Desktop Widget (`io.horizon.weather.widget`):**
+  - One-click **Install / Update / Remove** and **Reload KDE Plasma Shell** inside **Settings → Widget** (shown automatically on KDE Plasma desktops).
+  - **5 live-switchable styles** (*Classic Glass*, *Living Alpine*, *Transparent Clock*, *Minimal Corner Pill*, *Hourly Sparkline & AQI*) with live Accent & Background color pickers, Opacity slider, Clock toggle, Forecast Days (`3`–`7`), and Text Size.
+- **System Diagnostics Tab:** Auto-detects your OS, desktop/WM, session type, and installed/missing extras with one-click **Copy** install commands.
+- **In-App GitHub AppImage Updater & Gear Lever Support:** Download & apply AppImage updates directly inside **Settings → About**, or use **Gear Lever** via the embedded `.zsync` metadata.
 
 ## Installation & Usage
 
@@ -52,10 +62,10 @@
 
 ### Flatpak
 
-1. Download `Horizon-Weather.flatpak` from the [Releases](https://github.com/darkside281/HorizonWeather_Linux/releases) page.
+1. Download `Horizon-Weather-x86_64.flatpak` from the [Releases](https://github.com/darkside281/HorizonWeather_Linux/releases) page.
 2. Install and run it:
    ```bash
-   flatpak install --user Horizon-Weather.flatpak
+   flatpak install --user Horizon-Weather-x86_64.flatpak
    flatpak run io.horizon.Weather
    ```
 

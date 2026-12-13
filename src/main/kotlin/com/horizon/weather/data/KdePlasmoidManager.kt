@@ -175,8 +175,10 @@ object KdePlasmoidManager {
         config: DesktopWidgetConfig = DesktopWidgetConfig(),
     ) = withContext(Dispatchers.IO) {
         runCatching {
-            val todayPrecip = snapshot.daily.firstOrNull()?.precipChance
-                ?: snapshot.hourly.firstOrNull()?.precipChance
+            val currentPrecip = snapshot.hourly
+                .firstOrNull { !it.isSunrise && !it.isSunset }
+                ?.precipChance
+                ?: snapshot.daily.firstOrNull()?.precipChance
                 ?: 0
             val dayCount = config.forecastDays.coerceIn(3, 7)
             val hourlySlice = snapshot.hourly
@@ -202,7 +204,7 @@ object KdePlasmoidManager {
                 isDay = snapshot.isDay,
                 wind = "${snapshot.windKmh.formatWind(windUnit)} ${windUnit.speedLabel} ${snapshot.windCompass}",
                 humidity = snapshot.humidity,
-                precipChance = todayPrecip,
+                precipChance = currentPrecip,
                 aqi = snapshot.aqiEuropean,
                 aqiLabel = snapshot.aqiLabel,
                 sunrise = snapshot.sunriseLabel,
@@ -416,14 +418,19 @@ PlasmoidItem {
     function iconForCondition(key, isDay) {
         switch (key) {
             case "SUNNY": return isDay ? "weather-clear" : "weather-clear-night"
+            case "PARTLY_CLOUDY": return isDay ? "weather-few-clouds" : "weather-few-clouds-night"
             case "GOLDEN_HOUR": return "weather-clear"
             case "CLEAR_NIGHT": return "weather-clear-night"
-            case "MOSTLY_CLOUDY": return isDay ? "weather-few-clouds" : "weather-few-clouds-night"
+            case "MOSTLY_CLOUDY": return isDay ? "weather-many-clouds" : "weather-clouds-night"
+            case "OVERCAST": return "weather-overcast"
             case "DRIZZLE":
             case "LIGHT_RAIN": return "weather-showers-scattered"
             case "RAINY": return "weather-showers"
+            case "SLEET": return "weather-snow-rain"
             case "THUNDERSTORM": return "weather-storm"
-            case "SNOWY": return "weather-snow"
+            case "HAIL": return "weather-hail"
+            case "SNOWY": return "weather-snow-scattered"
+            case "HEAVY_SNOW": return "weather-snow"
             case "FOGGY": return "weather-fog"
             default: return isDay ? "weather-clouds" : "weather-clouds-night"
         }

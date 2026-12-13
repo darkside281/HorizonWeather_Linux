@@ -5,7 +5,7 @@ import java.io.File
 import java.net.URI
 
 object DesktopPlatform {
-    const val APP_VERSION = "1.0.14"
+    const val APP_VERSION = "1.0.15"
 
     fun isKdeDesktop(): Boolean {
         val current = System.getenv("XDG_CURRENT_DESKTOP").orEmpty()
@@ -132,16 +132,24 @@ object DesktopPlatform {
         }.getOrDefault(false)
     }
 
-    fun sendNotification(title: String, body: String) {
+    fun sendNotification(
+        title: String,
+        body: String,
+        urgency: String = "normal",
+        iconName: String = "weather-few-clouds",
+    ) {
         runCatching {
             val pb = ProcessBuilder(
                 "notify-send",
                 "-a", "Horizon Weather",
-                "-i", "weather-few-clouds",
+                "-u", urgency,
+                "-i", iconName,
                 title,
                 body,
             )
             pb.environment().remove("LD_LIBRARY_PATH")
+            pb.environment().remove("APPIMAGE")
+            pb.environment().remove("APPDIR")
             pb.start()
         }
     }

@@ -107,6 +107,12 @@ fun WeatherScreen(
         onToggleAlertNotifications = {
             viewModel.setAlertNotificationsEnabled(!state.alertNotificationsEnabled)
         },
+        onToggleMajorWarnings = {
+            viewModel.setMajorWarningsEnabled(!state.majorWarningsEnabled)
+        },
+        onToggleEverydayAlerts = {
+            viewModel.setEverydayAlertsEnabled(!state.everydayAlertsEnabled)
+        },
         onToggleStartHiddenOnLogin = viewModel::toggleStartHiddenOnLogin,
         onToggleMinimizeToTray = viewModel::toggleMinimizeToTray,
         onSwipeLocation = viewModel::selectAdjacentLocation,
@@ -126,6 +132,7 @@ fun WeatherScreen(
         onToggleNightOverride = viewModel::toggleNightOverride,
         onSetSeasonalOverride = viewModel::setSeasonalOverride,
         onSetWindOverride = viewModel::setWindOverride,
+        onToggleFrostOverride = viewModel::toggleFrostOverride,
         onToggleWidgetShowClock = viewModel::toggleWidgetShowClock,
         onSetWidgetTextScale = viewModel::setWidgetTextScale,
         onSetWidgetBgAlpha = viewModel::setWidgetBgAlpha,
@@ -156,6 +163,8 @@ fun WeatherScreenContent(
     onToggleUnit: () -> Unit,
     onSelectWindUnit: (WindUnit) -> Unit = {},
     onToggleAlertNotifications: () -> Unit = {},
+    onToggleMajorWarnings: () -> Unit = {},
+    onToggleEverydayAlerts: () -> Unit = {},
     onToggleStartHiddenOnLogin: () -> Unit = {},
     onToggleMinimizeToTray: () -> Unit = {},
     onSwipeLocation: (Int) -> Unit = {},
@@ -173,6 +182,7 @@ fun WeatherScreenContent(
     onToggleNightOverride: () -> Unit = {},
     onSetSeasonalOverride: (SeasonalEvent?) -> Unit = {},
     onSetWindOverride: (Int?) -> Unit = {},
+    onToggleFrostOverride: () -> Unit = {},
     onToggleWidgetShowClock: () -> Unit = {},
     onSetWidgetTextScale: (Float) -> Unit = {},
     onSetWidgetBgAlpha: (Float) -> Unit = {},
@@ -248,6 +258,7 @@ fun WeatherScreenContent(
             moonIllumination = snapshot.moonIllumination,
             windKmh = state.windOverrideKmh ?: snapshot.windKmh,
             windDirectionDeg = snapshot.windDirectionDeg,
+            tempC = if (state.frostOverride) -2 else snapshot.tempC,
             scrollProgressProvider = scrollProgressProvider,
             seasonalEvent = activeSeasonalEvent,
             sceneTapNormalized = sceneTapNormalized,
@@ -286,21 +297,14 @@ fun WeatherScreenContent(
                     }
                     .padding(bottom = 28.dp),
             ) {
-            // Top bar: Logo on left + Widget Mode, Search, Options, GPS, Unit, Refresh on right
+            // Top bar: Search, Options, GPS, Refresh on right (leaves top-left sky completely clean)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HorizonWeatherLogo(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { isAboutOpen = true },
-                )
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -362,23 +366,6 @@ fun WeatherScreenContent(
                             }
                         }
 
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onToggleUnit),
-                        ) {
-                            Text(
-                                text = state.unit.symbol,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                            )
-                        }
-
                         if (!state.isDemoMode) {
                             Surface(
                                 shape = CircleShape,
@@ -410,11 +397,13 @@ fun WeatherScreenContent(
                     }
                 }
 
-            // Dedicated full-width location row directly below the action bar
+            // Full-width location row directly below the action bar (tappable to open Search)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenSearch),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -515,6 +504,8 @@ fun WeatherScreenContent(
                     onSelectSeasonal = onSetSeasonalOverride,
                     windOverrideKmh = state.windOverrideKmh,
                     onSelectWind = onSetWindOverride,
+                    frostOverride = state.frostOverride,
+                    onToggleFrost = onToggleFrostOverride,
                     onSelectLive = { onSetAnimationOverride(null) },
                     onSelectDemo = { cond -> onSetAnimationOverride(cond) },
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -823,6 +814,8 @@ fun WeatherScreenContent(
                 seasonalDecorEnabled = state.seasonalDecorEnabled,
                 enabledHolidayCategories = state.enabledHolidayCategories,
                 alertNotificationsEnabled = state.alertNotificationsEnabled,
+                majorWarningsEnabled = state.majorWarningsEnabled,
+                everydayAlertsEnabled = state.everydayAlertsEnabled,
                 startHiddenOnLogin = state.startHiddenOnLogin,
                 minimizeToTray = state.minimizeToTray,
                 devAnimationBarEnabled = state.devAnimationBarEnabled,
@@ -845,6 +838,8 @@ fun WeatherScreenContent(
                 onToggleSeasonalDecor = onToggleSeasonalDecor,
                 onToggleHolidayCategory = onToggleHolidayCategory,
                 onToggleAlertNotifications = onToggleAlertNotifications,
+                onToggleMajorWarnings = onToggleMajorWarnings,
+                onToggleEverydayAlerts = onToggleEverydayAlerts,
                 onToggleStartHiddenOnLogin = onToggleStartHiddenOnLogin,
                 onToggleMinimizeToTray = onToggleMinimizeToTray,
                 onToggleDevAnimationBar = onToggleDevAnimationBar,

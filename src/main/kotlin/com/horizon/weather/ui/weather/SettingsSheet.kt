@@ -94,6 +94,8 @@ fun TabbedSettingsSheet(
     seasonalDecorEnabled: Boolean,
     enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     alertNotificationsEnabled: Boolean,
+    majorWarningsEnabled: Boolean = alertNotificationsEnabled,
+    everydayAlertsEnabled: Boolean = alertNotificationsEnabled,
     startHiddenOnLogin: Boolean = false,
     minimizeToTray: Boolean = true,
     devAnimationBarEnabled: Boolean,
@@ -116,6 +118,8 @@ fun TabbedSettingsSheet(
     onToggleSeasonalDecor: () -> Unit,
     onToggleHolidayCategory: (HolidayCategory) -> Unit = {},
     onToggleAlertNotifications: () -> Unit,
+    onToggleMajorWarnings: () -> Unit = onToggleAlertNotifications,
+    onToggleEverydayAlerts: () -> Unit = onToggleAlertNotifications,
     onToggleStartHiddenOnLogin: () -> Unit = {},
     onToggleMinimizeToTray: () -> Unit = {},
     onToggleDevAnimationBar: () -> Unit,
@@ -134,9 +138,13 @@ fun TabbedSettingsSheet(
     onPickSavedLocation: (Int) -> Unit,
     onRemoveSavedLocation: (Int) -> Unit,
     onDismiss: () -> Unit,
+    initialTab: Int = 0,
+    forceShowKdeWidgetTab: Boolean = false,
 ) {
-    val showKdeWidgetTab = remember { DesktopPlatform.isKdeDesktop() || KdePlasmoidManager.isInstalled() }
-    var activeTab by remember { mutableIntStateOf(0) }
+    val showKdeWidgetTab = remember(forceShowKdeWidgetTab) {
+        forceShowKdeWidgetTab || DesktopPlatform.isKdeDesktop() || KdePlasmoidManager.isInstalled()
+    }
+    var activeTab by remember { mutableIntStateOf(initialTab) }
     val tabs = remember(showKdeWidgetTab) {
         if (showKdeWidgetTab) {
             listOf("General", "Scene", "Widget", "System", "About")
@@ -231,7 +239,8 @@ fun TabbedSettingsSheet(
                             unit = unit,
                             windUnit = windUnit,
                             refreshIntervalMinutes = refreshIntervalMinutes,
-                            alertNotificationsEnabled = alertNotificationsEnabled,
+                            majorWarningsEnabled = majorWarningsEnabled,
+                            everydayAlertsEnabled = everydayAlertsEnabled,
                             startHiddenOnLogin = startHiddenOnLogin,
                             minimizeToTray = minimizeToTray,
                             savedLocations = savedLocations,
@@ -241,7 +250,8 @@ fun TabbedSettingsSheet(
                             onOpenManualInput = onOpenManualInput,
                             onToggleUnit = onToggleUnit,
                             onSelectWindUnit = onSelectWindUnit,
-                            onToggleAlertNotifications = onToggleAlertNotifications,
+                            onToggleMajorWarnings = onToggleMajorWarnings,
+                            onToggleEverydayAlerts = onToggleEverydayAlerts,
                             onToggleStartHiddenOnLogin = onToggleStartHiddenOnLogin,
                             onToggleMinimizeToTray = onToggleMinimizeToTray,
                             onPickSavedLocation = onPickSavedLocation,
@@ -291,7 +301,8 @@ private fun GeneralSettingsTab(
     unit: TempUnit,
     windUnit: WindUnit,
     refreshIntervalMinutes: Int,
-    alertNotificationsEnabled: Boolean,
+    majorWarningsEnabled: Boolean,
+    everydayAlertsEnabled: Boolean,
     startHiddenOnLogin: Boolean,
     minimizeToTray: Boolean,
     savedLocations: List<SavedLocation>,
@@ -301,7 +312,8 @@ private fun GeneralSettingsTab(
     onOpenManualInput: () -> Unit,
     onToggleUnit: () -> Unit,
     onSelectWindUnit: (WindUnit) -> Unit,
-    onToggleAlertNotifications: () -> Unit,
+    onToggleMajorWarnings: () -> Unit,
+    onToggleEverydayAlerts: () -> Unit,
     onToggleStartHiddenOnLogin: () -> Unit,
     onToggleMinimizeToTray: () -> Unit,
     onPickSavedLocation: (Int) -> Unit,
@@ -350,11 +362,33 @@ private fun GeneralSettingsTab(
     )
     Spacer(modifier = Modifier.height(8.dp))
     SettingsSwitchRow(
-        title = "Weather & Rain Alerts",
-        subtitle = "Desktop notifications for weather warnings",
-        checked = alertNotificationsEnabled,
-        onToggle = onToggleAlertNotifications,
+        title = "Major Weather Warnings",
+        subtitle = "Storms, high winds, heavy rain, snow, hail & ice",
+        checked = majorWarningsEnabled,
+        onToggle = onToggleMajorWarnings,
     )
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsSwitchRow(
+        title = "Everyday Rain & Frost Alerts",
+        subtitle = "Quiet heads-up for rain starting soon, frost & fog",
+        checked = everydayAlertsEnabled,
+        onToggle = onToggleEverydayAlerts,
+    )
+    if (majorWarningsEnabled || everydayAlertsEnabled) {
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsPillRow(
+            label = "Test Desktop Popup",
+            pillText = "Send Test",
+            onClick = {
+                DesktopPlatform.sendNotification(
+                    title = "Horizon Weather Alerts Active",
+                    body = "Desktop weather popups are working on this system.",
+                    urgency = "normal",
+                    iconName = "weather-few-clouds",
+                )
+            },
+        )
+    }
     Spacer(modifier = Modifier.height(10.dp))
     SettingsSegmentedCard(
         title = "Auto-Refresh Interval",

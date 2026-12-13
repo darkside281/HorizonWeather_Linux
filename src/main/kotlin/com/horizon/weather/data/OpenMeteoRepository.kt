@@ -162,6 +162,15 @@ class OpenMeteoRepository {
         }
 
         val dailyTimeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+        val rainyConditions = setOf(
+            WeatherCondition.DRIZZLE,
+            WeatherCondition.LIGHT_RAIN,
+            WeatherCondition.RAINY,
+            WeatherCondition.SLEET,
+            WeatherCondition.THUNDERSTORM,
+            WeatherCondition.HAIL,
+        )
+        val remainingTodayHours = mergedHours.filter { it.dayOffset == 0 && !it.isSunrise && !it.isSunset }
         val dailyList = (todayDailyIdx until dto.daily.time.size).mapIndexed { offset, i ->
             val date = runCatching { LocalDate.parse(dto.daily.time[i]) }.getOrNull()
             val dayName = when (offset) {
@@ -175,12 +184,30 @@ class OpenMeteoRepository {
             val daySunset = dto.daily.sunset.getOrNull(i)?.let {
                 runCatching { LocalDateTime.parse(it).format(dailyTimeFmt).lowercase() }.getOrNull()
             }.orEmpty()
+            val apiCondition = mapWmoCode(dto.daily.weatherCode.getOrElse(i) { 0 }, isDay = true, isGoldenHour = false)
+            val apiPrecipChance = dto.daily.precipProbMax.getOrElse(i) { 0 }
+            val effectivePrecipChance = if (offset == 0 && remainingTodayHours.isNotEmpty()) {
+                remainingTodayHours.maxOf { it.precipChance }
+            } else {
+                apiPrecipChance
+            }
+            val effectiveCondition = if (
+                offset == 0 &&
+                apiCondition in rainyConditions &&
+                effectivePrecipChance < 25 &&
+                remainingTodayHours.isNotEmpty() &&
+                remainingTodayHours.none { it.condition in rainyConditions }
+            ) {
+                remainingTodayHours.first().condition
+            } else {
+                apiCondition
+            }
             DailyPoint(
                 dayLabel = dayName,
-                condition = mapWmoCode(dto.daily.weatherCode.getOrElse(i) { 0 }, isDay = true, isGoldenHour = false),
+                condition = effectiveCondition,
                 lowC = dto.daily.tempMin.getOrElse(i) { 0.0 }.roundToInt(),
                 highC = dto.daily.tempMax.getOrElse(i) { 0.0 }.roundToInt(),
-                precipChance = dto.daily.precipProbMax.getOrElse(i) { 0 },
+                precipChance = effectivePrecipChance,
                 windKmh = dto.daily.windSpeedMax.getOrElse(i) { 12.0 }.roundToInt(),
                 windCompass = degreesToCompass(windDir),
                 precipMm = dto.daily.precipSum.getOrElse(i) { 0.0 }.toFloat(),
@@ -334,8 +361,10 @@ class OpenMeteoRepository {
 
         val alert = deriveWeatherAlert(
             condition = currentCondition,
+            wmoCode = dto.current.weatherCode,
             gustsKmh = gustsKmh,
             tempC = dto.current.temp.roundToInt(),
+            humidity = dto.current.humidity,
             maxHourlyMm = mergedHours.take(6).maxOfOrNull { it.precipMm } ?: 0f,
         )
 
@@ -416,8 +445,10 @@ class OpenMeteoRepository {
 
     private fun deriveWeatherAlert(
         condition: WeatherCondition,
+        wmoCode: Int,
         gustsKmh: Int,
         tempC: Int,
+        humidity: Int,
         maxHourlyMm: Float,
     ): WeatherAlert? = when {
         condition == WeatherCondition.THUNDERSTORM -> WeatherAlert(
@@ -425,6 +456,24 @@ class OpenMeteoRepository {
             title = "Amber Thunderstorm Warning",
             description = "Active thunderstorms with gusts up to $gustsKmh km/h and heavy downpours expected.",
             validUntil = "Next 6 hours",
+        )
+        condition == WeatherCondition.HAIL -> WeatherAlert(
+            severity = AlertSeverity.AMBER,
+            title = "Amber Hailstorm Warning",
+            description = "Sharp hail showers and gusty winds passing through — take shelter outdoors.",
+            validUntil = "Next 6 hours",
+        )
+        condition == WeatherCondition.SLEET -> WeatherAlert(
+            severity = AlertSeverity.AMBER,
+            title = "Amber Ice & Sleet Warning",
+            description = "Sleet and freezing rain ($tempC°C) can make roads and pavements very slippery.",
+            validUntil = "Next 6 hours",
+        )
+        condition == WeatherCondition.HEAVY_SNOW -> WeatherAlert(
+            severity = AlertSeverity.AMBER,
+            title = "Amber Heavy Snow Warning",
+            description = "Heavy blowing snow ($tempC°C) may cause deep drifts and travel disruption.",
+            validUntil = "Today",
         )
         gustsKmh >= 55 -> WeatherAlert(
             severity = AlertSeverity.AMBER,
@@ -438,11 +487,23 @@ class OpenMeteoRepository {
             description = "Rainfall rates near ${String.format(Locale.US, "%.1f", maxHourlyMm)} mm/hr could cause surface water.",
             validUntil = "Next 6 hours",
         )
+        wmoCode == 48 -> WeatherAlert(
+            severity = AlertSeverity.YELLOW,
+            title = "Yellow Freezing Fog & Frost",
+            description = "Freezing fog ($tempC°C) may leave frost and icy patches on roads and trees.",
+            validUntil = "Morning",
+        )
         condition == WeatherCondition.SNOWY && tempC <= 0 -> WeatherAlert(
             severity = AlertSeverity.YELLOW,
             title = "Yellow Snow & Ice Advisory",
             description = "Freezing conditions ($tempC°C) with snow flurries may create slippery surfaces.",
             validUntil = "Overnight",
+        )
+        tempC <= 0 || (tempC <= 1 && (humidity >= 80 || maxHourlyMm >= 0.2f)) -> WeatherAlert(
+            severity = AlertSeverity.YELLOW,
+            title = "Yellow Frost & Ice Watch",
+            description = "Near-freezing air ($tempC°C) — watch for frost and icy patches on paths and roads.",
+            validUntil = "Until it warms up",
         )
         else -> null
     }
@@ -469,18 +530,23 @@ class OpenMeteoRepository {
     }
 
     private fun mapWmoCode(code: Int, isDay: Boolean, isGoldenHour: Boolean): WeatherCondition = when (code) {
-        0, 1 -> when {
+        0 -> when {
             isGoldenHour -> WeatherCondition.GOLDEN_HOUR
             isDay -> WeatherCondition.SUNNY
             else -> WeatherCondition.CLEAR_NIGHT
         }
-        2, 3 -> if (!isDay && code == 2) WeatherCondition.CLEAR_NIGHT else WeatherCondition.MOSTLY_CLOUDY
+        1 -> if (isGoldenHour) WeatherCondition.GOLDEN_HOUR else WeatherCondition.PARTLY_CLOUDY
+        2 -> WeatherCondition.MOSTLY_CLOUDY
+        3 -> WeatherCondition.OVERCAST
         45, 48 -> WeatherCondition.FOGGY
-        51, 53, 55, 56, 57 -> WeatherCondition.DRIZZLE
-        61, 66, 80 -> WeatherCondition.LIGHT_RAIN
-        63, 65, 67, 81, 82 -> WeatherCondition.RAINY
-        71, 73, 75, 77, 85, 86 -> WeatherCondition.SNOWY
-        95, 96, 99 -> WeatherCondition.THUNDERSTORM
+        51, 53, 55 -> WeatherCondition.DRIZZLE
+        56, 57, 66, 67 -> WeatherCondition.SLEET
+        61, 80 -> WeatherCondition.LIGHT_RAIN
+        63, 65, 81, 82 -> WeatherCondition.RAINY
+        71, 73, 77, 85 -> WeatherCondition.SNOWY
+        75, 86 -> WeatherCondition.HEAVY_SNOW
+        95 -> WeatherCondition.THUNDERSTORM
+        96, 99 -> WeatherCondition.HAIL
         else -> WeatherCondition.MOSTLY_CLOUDY
     }
 

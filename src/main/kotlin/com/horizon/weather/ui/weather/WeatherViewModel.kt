@@ -6,6 +6,7 @@ import com.horizon.weather.data.DeviceLocationProvider
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.OpenMeteoRepository
 import com.horizon.weather.data.WeatherPreferences
+import com.horizon.weather.model.AlertSeverity
 import com.horizon.weather.model.HolidayCategory
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.SeasonalEvent
@@ -39,6 +40,7 @@ data class WeatherUiState(
     val enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     val seasonalOverride: SeasonalEvent? = null,
     val windOverrideKmh: Int? = null,
+    val frostOverride: Boolean = false,
     val locationMode: LocationMode = LocationMode.AUTOMATIC,
     val widgetLocation: SavedLocation? = null,
     val refreshIntervalMinutes: Int = 30,
@@ -55,6 +57,8 @@ data class WeatherUiState(
     val unit: TempUnit = TempUnit.CELSIUS,
     val windUnit: WindUnit = WindUnit.KMH,
     val alertNotificationsEnabled: Boolean = false,
+    val majorWarningsEnabled: Boolean = false,
+    val everydayAlertsEnabled: Boolean = false,
     val startHiddenOnLogin: Boolean = false,
     val minimizeToTray: Boolean = true,
     val isLoading: Boolean = false,
@@ -89,7 +93,9 @@ class WeatherViewModel {
         val savedDevBar = WeatherPreferences.loadDevAnimationBarEnabled()
         val savedSeasonalDecor = WeatherPreferences.loadSeasonalDecorEnabled()
         val savedHolidayCategories = WeatherPreferences.loadEnabledHolidayCategories()
-        val savedAlertNotifs = WeatherPreferences.loadAlertNotificationsEnabled()
+        val savedMajorWarnings = WeatherPreferences.loadMajorWarningsEnabled()
+        val savedEverydayAlerts = WeatherPreferences.loadEverydayAlertsEnabled()
+        val savedAlertNotifs = savedMajorWarnings || savedEverydayAlerts
         val savedShowClock = WeatherPreferences.loadWidgetShowClock()
         val savedTextScale = WeatherPreferences.loadWidgetTextScale()
         val savedBgAlpha = WeatherPreferences.loadWidgetBgAlpha()
@@ -117,6 +123,8 @@ class WeatherViewModel {
                 seasonalDecorEnabled = savedSeasonalDecor,
                 enabledHolidayCategories = savedHolidayCategories,
                 alertNotificationsEnabled = savedAlertNotifs,
+                majorWarningsEnabled = savedMajorWarnings,
+                everydayAlertsEnabled = savedEverydayAlerts,
                 startHiddenOnLogin = savedStartHidden,
                 minimizeToTray = savedMinimizeToTray,
                 widgetShowClock = savedShowClock,
@@ -187,6 +195,7 @@ class WeatherViewModel {
                 isNightOverride = if (next) it.isNightOverride else null,
                 seasonalOverride = if (next) it.seasonalOverride else null,
                 windOverrideKmh = if (next) it.windOverrideKmh else null,
+                frostOverride = if (next) it.frostOverride else false,
             )
         }
     }
@@ -210,6 +219,10 @@ class WeatherViewModel {
 
     fun setWindOverride(kmh: Int?) {
         _uiState.update { it.copy(windOverrideKmh = kmh) }
+    }
+
+    fun toggleFrostOverride() {
+        _uiState.update { it.copy(frostOverride = !it.frostOverride) }
     }
 
     fun setAnimationOverride(condition: WeatherCondition?) {
@@ -422,16 +435,67 @@ class WeatherViewModel {
     }
 
     private fun maybeSendDesktopAlert(snapshot: WeatherSnapshot) {
-        if (!_uiState.value.alertNotificationsEnabled) return
-        val alert = snapshot.alert ?: return
-        val key = "${snapshot.locationName}:${alert.title}"
+        val majorEnabled = _uiState.value.majorWarningsEnabled
+        val everydayEnabled = _uiState.value.everydayAlertsEnabled
+        if (!majorEnabled && !everydayEnabled) return
+
+        val alert = snapshot.alert
+        val isMajorAlert = alert != null && (
+            alert.severity == AlertSeverity.AMBER ||
+                alert.severity == AlertSeverity.RED ||
+                alert.title.contains("Heavy Rain", ignoreCase = true)
+            )
+
+        data class DesktopNotifPayload(
+            val title: String,
+            val body: String,
+            val dedupeKey: String,
+            val urgency: String,
+            val iconName: String,
+        )
+
+        val payload: DesktopNotifPayload = when {
+            alert != null && isMajorAlert && majorEnabled -> DesktopNotifPayload(
+                title = "${alert.title} — ${snapshot.locationName}",
+                body = alert.description,
+                dedupeKey = "major:${snapshot.locationName}:${alert.title}",
+                urgency = "critical",
+                iconName = "weather-storm",
+            )
+            alert != null && !isMajorAlert && everydayEnabled -> DesktopNotifPayload(
+                title = "${alert.title} — ${snapshot.locationName}",
+                body = alert.description,
+                dedupeKey = "everyday:${snapshot.locationName}:${alert.title}",
+                urgency = "normal",
+                iconName = "weather-fog",
+            )
+            everydayEnabled -> {
+                val nextHour = snapshot.hourly.firstOrNull { !it.isSunrise && !it.isSunset && it.timeLabel != "Now" }
+                    ?: snapshot.hourly.getOrNull(1)
+                if (nextHour != null && nextHour.precipChance >= 60 && nextHour.precipMm >= 0.3f) {
+                    DesktopNotifPayload(
+                        title = "Rain starting soon in ${snapshot.locationName}",
+                        body = "${nextHour.precipChance}% chance of rain around ${nextHour.timeLabel}.",
+                        dedupeKey = "rain:${snapshot.locationName}",
+                        urgency = "normal",
+                        iconName = "weather-showers",
+                    )
+                } else {
+                    return
+                }
+            }
+            else -> return
+        }
+
         val (lastKey, lastTime) = WeatherPreferences.loadLastNotification()
         val now = System.currentTimeMillis()
-        if (key == lastKey && (now - lastTime) < 3 * 60 * 60 * 1000L) return
-        WeatherPreferences.saveLastNotification(key, now)
+        if (payload.dedupeKey == lastKey && (now - lastTime) < 3L * 60L * 60L * 1000L) return
+        WeatherPreferences.saveLastNotification(payload.dedupeKey, now)
         DesktopPlatform.sendNotification(
-            title = "${alert.severity.label}: ${alert.title}",
-            body = "${snapshot.locationName} — ${alert.description}",
+            title = payload.title,
+            body = payload.body,
+            urgency = payload.urgency,
+            iconName = payload.iconName,
         )
     }
 
@@ -448,7 +512,33 @@ class WeatherViewModel {
 
     fun setAlertNotificationsEnabled(enabled: Boolean) {
         WeatherPreferences.saveAlertNotificationsEnabled(enabled)
-        _uiState.update { it.copy(alertNotificationsEnabled = enabled) }
+        _uiState.update {
+            it.copy(
+                alertNotificationsEnabled = enabled,
+                majorWarningsEnabled = enabled,
+                everydayAlertsEnabled = enabled,
+            )
+        }
+    }
+
+    fun setMajorWarningsEnabled(enabled: Boolean) {
+        WeatherPreferences.saveMajorWarningsEnabled(enabled)
+        _uiState.update {
+            it.copy(
+                majorWarningsEnabled = enabled,
+                alertNotificationsEnabled = enabled || it.everydayAlertsEnabled,
+            )
+        }
+    }
+
+    fun setEverydayAlertsEnabled(enabled: Boolean) {
+        WeatherPreferences.saveEverydayAlertsEnabled(enabled)
+        _uiState.update {
+            it.copy(
+                everydayAlertsEnabled = enabled,
+                alertNotificationsEnabled = it.majorWarningsEnabled || enabled,
+            )
+        }
     }
 
     fun toggleStartHiddenOnLogin() {
