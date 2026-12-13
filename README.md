@@ -19,7 +19,7 @@
 
 | Daytime Landscape, Weather Brief & Forecast | Nighttime Landscape & Seasonal Lights |
 | :---: | :---: |
-| ![Daytime Overview](screenshots/day-overview.png) | ![Nighttime Overview](screenshots/main-overview.jpg) |
+| ![Daytime Overview](screenshots/day-overview.png) | ![Nighttime Overview](screenshots/main-overview.png) |
 
 | Live Radar, AQI & Sun/Moon | Taskbar Quick Forecast Popup |
 | :---: | :---: |

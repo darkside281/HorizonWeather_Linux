@@ -11,7 +11,7 @@ Welcome to **Horizon Weather for Linux**! This guide walks through every screen,
 </p>
 
 <p align="center">
-  <img src="screenshots/main-overview.jpg" alt="Nighttime Illustrated Landscape with Seasonal Lights" width="820" />
+  <img src="screenshots/main-overview.png" alt="Nighttime Illustrated Landscape with Seasonal Lights" width="820" />
 </p>
 
 ### Top Toolbar Buttons (Right Side)
