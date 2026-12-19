@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.horizon.weather"
-version = "1.0.18"
+version = "1.0.19"
 
 kotlin {
     jvmToolchain(17)
@@ -33,7 +33,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
             packageName = "HorizonWeather"
-            packageVersion = "1.0.18"
+            packageVersion = "1.0.19"
             description = "Horizon Weather — Live Open-Meteo forecasts, illustrated alpine landscape, and desktop widget"
             vendor = "Horizon"
 

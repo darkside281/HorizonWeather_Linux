@@ -37,6 +37,7 @@ private data class DesktopPrefsData(
     val widgetUse24HourClock: Boolean = true,
     val widgetShowExtraMetrics: Boolean = true,
     val seasonalDecorEnabled: Boolean = true,
+    val fullScreenWeatherEffects: Boolean = false,
     val enabledHolidayCategories: Set<String>? = null,
     val alertNotificationsEnabled: Boolean = false,
     val majorWarningsEnabled: Boolean = false,
@@ -169,6 +170,9 @@ object WeatherPreferences {
 
     fun saveSeasonalDecorEnabled(enabled: Boolean) = update { it.copy(seasonalDecorEnabled = enabled) }
     fun loadSeasonalDecorEnabled(): Boolean = load().seasonalDecorEnabled
+
+    fun saveFullScreenWeatherEffects(enabled: Boolean) = update { it.copy(fullScreenWeatherEffects = enabled) }
+    fun loadFullScreenWeatherEffects(): Boolean = load().fullScreenWeatherEffects
 
     fun saveEnabledHolidayCategories(categories: Set<HolidayCategory>) = update {
         it.copy(enabledHolidayCategories = categories.map { c -> c.name }.toSet())

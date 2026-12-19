@@ -37,6 +37,7 @@ data class WeatherUiState(
     val animationOverride: WeatherCondition? = null,
     val isNightOverride: Boolean? = null,
     val seasonalDecorEnabled: Boolean = true,
+    val fullScreenWeatherEffects: Boolean = false,
     val enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     val seasonalOverride: SeasonalEvent? = null,
     val windOverrideKmh: Int? = null,
@@ -92,6 +93,7 @@ class WeatherViewModel {
         val savedInterval = WeatherPreferences.loadRefreshIntervalMinutes()
         val savedDevBar = WeatherPreferences.loadDevAnimationBarEnabled()
         val savedSeasonalDecor = WeatherPreferences.loadSeasonalDecorEnabled()
+        val savedFullScreenFx = WeatherPreferences.loadFullScreenWeatherEffects()
         val savedHolidayCategories = WeatherPreferences.loadEnabledHolidayCategories()
         val savedMajorWarnings = WeatherPreferences.loadMajorWarningsEnabled()
         val savedEverydayAlerts = WeatherPreferences.loadEverydayAlertsEnabled()
@@ -121,6 +123,7 @@ class WeatherViewModel {
                 refreshIntervalMinutes = savedInterval,
                 devAnimationBarEnabled = savedDevBar,
                 seasonalDecorEnabled = savedSeasonalDecor,
+                fullScreenWeatherEffects = savedFullScreenFx,
                 enabledHolidayCategories = savedHolidayCategories,
                 alertNotificationsEnabled = savedAlertNotifs,
                 majorWarningsEnabled = savedMajorWarnings,
@@ -204,6 +207,12 @@ class WeatherViewModel {
         val next = !_uiState.value.seasonalDecorEnabled
         WeatherPreferences.saveSeasonalDecorEnabled(next)
         _uiState.update { it.copy(seasonalDecorEnabled = next) }
+    }
+
+    fun toggleFullScreenWeatherEffects() {
+        val next = !_uiState.value.fullScreenWeatherEffects
+        WeatherPreferences.saveFullScreenWeatherEffects(next)
+        _uiState.update { it.copy(fullScreenWeatherEffects = next) }
     }
 
     fun toggleHolidayCategory(category: HolidayCategory) {

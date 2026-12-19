@@ -127,6 +127,7 @@ fun WeatherScreen(
         onSelectRefreshInterval = viewModel::setRefreshInterval,
         onToggleDevAnimationBar = viewModel::toggleDevAnimationBar,
         onToggleSeasonalDecor = viewModel::toggleSeasonalDecor,
+        onToggleFullScreenWeatherEffects = viewModel::toggleFullScreenWeatherEffects,
         onToggleHolidayCategory = viewModel::toggleHolidayCategory,
         onSetAnimationOverride = viewModel::setAnimationOverride,
         onToggleNightOverride = viewModel::toggleNightOverride,
@@ -177,6 +178,7 @@ fun WeatherScreenContent(
     onSelectRefreshInterval: (Int) -> Unit = {},
     onToggleDevAnimationBar: () -> Unit = {},
     onToggleSeasonalDecor: () -> Unit = {},
+    onToggleFullScreenWeatherEffects: () -> Unit = {},
     onToggleHolidayCategory: (HolidayCategory) -> Unit = {},
     onSetAnimationOverride: (WeatherCondition?) -> Unit = {},
     onToggleNightOverride: () -> Unit = {},
@@ -259,6 +261,7 @@ fun WeatherScreenContent(
             windKmh = state.windOverrideKmh ?: snapshot.windKmh,
             windDirectionDeg = snapshot.windDirectionDeg,
             tempC = if (state.frostOverride) -2 else snapshot.tempC,
+            skipPrecipitationOverlay = state.fullScreenWeatherEffects,
             scrollProgressProvider = scrollProgressProvider,
             seasonalEvent = activeSeasonalEvent,
             sceneTapNormalized = sceneTapNormalized,
@@ -794,6 +797,15 @@ fun WeatherScreenContent(
             }
         }
 
+        if (state.fullScreenWeatherEffects) {
+            FullScreenWeatherOverlay(
+                condition = visualCondition,
+                isDay = visualIsDay,
+                windDirectionDeg = snapshot.windDirectionDeg,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         val openHourlyDay = hourlyDialogDay
         if (openHourlyDay != null) {
             Hourly48ForecastDialog(
@@ -812,6 +824,7 @@ fun WeatherScreenContent(
                 widgetLocation = state.widgetLocation,
                 refreshIntervalMinutes = state.refreshIntervalMinutes,
                 seasonalDecorEnabled = state.seasonalDecorEnabled,
+                fullScreenWeatherEffects = state.fullScreenWeatherEffects,
                 enabledHolidayCategories = state.enabledHolidayCategories,
                 alertNotificationsEnabled = state.alertNotificationsEnabled,
                 majorWarningsEnabled = state.majorWarningsEnabled,
@@ -836,6 +849,7 @@ fun WeatherScreenContent(
                 onSelectWidgetLocation = onSelectWidgetLocation,
                 onSelectRefreshInterval = onSelectRefreshInterval,
                 onToggleSeasonalDecor = onToggleSeasonalDecor,
+                onToggleFullScreenWeatherEffects = onToggleFullScreenWeatherEffects,
                 onToggleHolidayCategory = onToggleHolidayCategory,
                 onToggleAlertNotifications = onToggleAlertNotifications,
                 onToggleMajorWarnings = onToggleMajorWarnings,
