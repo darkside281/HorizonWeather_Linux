@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -400,13 +401,15 @@ fun WeatherScreenContent(
                     }
                 }
 
-            // Full-width location row directly below the action bar (tappable to open Search)
+            // Location row directly below the action bar (tappable to open Search, no hover bar)
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenSearch),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpenSearch,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
