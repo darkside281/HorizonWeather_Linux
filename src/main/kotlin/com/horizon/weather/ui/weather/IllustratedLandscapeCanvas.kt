@@ -542,10 +542,11 @@ fun IllustratedLandscapeCanvas(
             }
 
             // Soft snowdrifts banked along the meadow & cabin base when snowy
+            val unitScale = minOf(w, h * 0.88f)
             if (isSnowy) {
                 val driftColor = if (effectiveNight) Color(0x448EB3D6) else Color(0x99FFFFFF)
-                drawOval(driftColor, Offset(w * 0.65f, h * 0.745f), Size(w * 0.26f, h * 0.045f))
-                drawOval(driftColor, Offset(w * 0.02f, h * 0.735f), Size(w * 0.24f, h * 0.040f))
+                drawOval(driftColor, Offset(w * 0.77f - unitScale * 0.14f, h * 0.745f), Size(unitScale * 0.28f, h * 0.045f))
+                drawOval(driftColor, Offset(w * 0.04f, h * 0.735f), Size(unitScale * 0.26f, h * 0.040f))
             }
 
             // Gentle drifting meadow fireflies on calm clear nights
@@ -558,7 +559,6 @@ fun IllustratedLandscapeCanvas(
             val windSign = if (windDirectionDeg in 0..179) -1f else 1f
             val cabinX = w * 0.77f
             val cabinY = h * 0.755f
-            val unitScale = minOf(w, h * 0.88f)
             val cabinScale = unitScale * 0.095f
             val showSmoke = effectiveNight && condition != WeatherCondition.THUNDERSTORM
             if (showSmoke) {
@@ -621,12 +621,12 @@ fun IllustratedLandscapeCanvas(
                 0f
             }
             val pineColor = palette.treeSilhouette
-            drawPineTree(w * 0.06f, h * 0.765f, w * 0.038f, h * 0.115f, pineColor, isSnowy, windLean, isFrosty)
-            drawPineTree(w * 0.115f, h * 0.752f, w * 0.030f, h * 0.092f, pineColor.copy(alpha = 0.88f), isSnowy, windLean, isFrosty)
-            drawPineTree(w * 0.165f, h * 0.742f, w * 0.023f, h * 0.072f, pineColor.copy(alpha = 0.78f), isSnowy, windLean, isFrosty)
-            drawPineTree(w * 0.885f, h * 0.752f, w * 0.034f, h * 0.098f, pineColor, isSnowy, windLean, isFrosty)
-            drawPineTree(w * 0.935f, h * 0.762f, w * 0.036f, h * 0.108f, pineColor, isSnowy, windLean, isFrosty)
-            drawPineTree(w * 0.655f, h * 0.742f, w * 0.022f, h * 0.065f, pineColor.copy(alpha = 0.76f), isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.06f, h * 0.765f, unitScale * 0.038f, h * 0.115f, pineColor, isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.115f, h * 0.752f, unitScale * 0.030f, h * 0.092f, pineColor.copy(alpha = 0.88f), isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.165f, h * 0.742f, unitScale * 0.023f, h * 0.072f, pineColor.copy(alpha = 0.78f), isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.885f, h * 0.752f, unitScale * 0.034f, h * 0.098f, pineColor, isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.935f, h * 0.762f, unitScale * 0.036f, h * 0.108f, pineColor, isSnowy, windLean, isFrosty)
+            drawPineTree(w * 0.655f, h * 0.742f, unitScale * 0.022f, h * 0.065f, pineColor.copy(alpha = 0.76f), isSnowy, windLean, isFrosty)
 
             // 11. Foreground meadow blending seamlessly into lower card backdrop
             val fgTopColor = if (isSnowy && isDay) Color(0xFFD5E6F5) else palette.foregroundHill
@@ -698,7 +698,7 @@ fun IllustratedLandscapeCanvas(
                     center = Offset(w * 0.77f, h * 0.72f),
                     radius = w * (0.06f + 0.09f * tapP),
                 ),
-                radius = w * (0.06f + 0.09f * tapP),
+                radius = minOf(w, h * 0.88f) * (0.06f + 0.09f * tapP),
                 center = Offset(w * 0.77f, h * 0.72f),
             )
         }
@@ -713,43 +713,64 @@ private fun DrawScope.drawTwinMountains(
     isGoldenHour: Boolean,
     effectiveNight: Boolean = false,
 ) {
+    // Keep mountain peak slopes & snowcaps naturally proportioned on wide/fullscreen desktop windows
+    val mSpan = minOf(w, h * 1.45f)
+    fun mx(frac: Float): Float = w * 0.50f + (frac - 0.50f) * mSpan
+
     // Soft distant misty ridge visible through the central valley pass
     val distantRidge = Path().apply {
-        moveTo(w * 0.25f, h)
-        lineTo(w * 0.25f, h * 0.65f)
-        quadraticTo(w * 0.40f, h * 0.585f, w * 0.50f, h * 0.625f)
-        quadraticTo(w * 0.60f, h * 0.575f, w * 0.75f, h * 0.65f)
-        lineTo(w * 0.75f, h)
+        moveTo(0f, h)
+        lineTo(0f, h * 0.635f)
+        quadraticTo(w * 0.12f, h * 0.585f, mx(0.25f), h * 0.65f)
+        quadraticTo(mx(0.40f), h * 0.585f, w * 0.50f, h * 0.625f)
+        quadraticTo(mx(0.60f), h * 0.575f, mx(0.75f), h * 0.65f)
+        quadraticTo(w * 0.88f, h * 0.580f, w, h * 0.635f)
+        lineTo(w, h)
         close()
     }
     drawPath(distantRidge, color = palette.farMountain.copy(alpha = 0.42f))
 
     // Main twin alpine peaks meeting in a natural curved V-shaped valley pass
+    // (with gentle outer foothills extending cleanly to 0 and w on ultrawide screens)
+    val leftOuterX = mx(0.0f)
+    val rightOuterX = mx(1.0f)
     val mountainPath = Path().apply {
         moveTo(0f, h)
-        lineTo(0f, h * 0.61f)
-        lineTo(w * 0.19f, h * 0.49f)
-        lineTo(w * 0.43f, h * 0.645f)
-        quadraticTo(w * 0.50f, h * 0.682f, w * 0.57f, h * 0.645f)
-        lineTo(w * 0.80f, h * 0.48f)
-        lineTo(w, h * 0.58f)
+        if (leftOuterX > 2f) {
+            lineTo(0f, h * 0.59f)
+            lineTo(leftOuterX * 0.45f, h * 0.545f)
+            lineTo(leftOuterX, h * 0.61f)
+        } else {
+            lineTo(0f, h * 0.61f)
+        }
+        lineTo(mx(0.19f), h * 0.49f)
+        lineTo(mx(0.43f), h * 0.645f)
+        quadraticTo(w * 0.50f, h * 0.682f, mx(0.57f), h * 0.645f)
+        lineTo(mx(0.80f), h * 0.48f)
+        if (rightOuterX < w - 2f) {
+            lineTo(rightOuterX, h * 0.58f)
+            lineTo(rightOuterX + (w - rightOuterX) * 0.55f, h * 0.535f)
+            lineTo(w, h * 0.59f)
+        } else {
+            lineTo(w, h * 0.58f)
+        }
         lineTo(w, h)
         close()
     }
     drawPath(mountainPath, color = palette.farMountain)
 
     val leftFacet = Path().apply {
-        moveTo(w * 0.19f, h * 0.49f)
-        lineTo(w * 0.30f, h * 0.685f)
+        moveTo(mx(0.19f), h * 0.49f)
+        lineTo(mx(0.30f), h * 0.685f)
         lineTo(w * 0.50f, h * 0.685f)
-        lineTo(w * 0.43f, h * 0.645f)
+        lineTo(mx(0.43f), h * 0.645f)
         close()
     }
     val rightFacet = Path().apply {
-        moveTo(w * 0.80f, h * 0.48f)
-        lineTo(w * 0.71f, h * 0.685f)
+        moveTo(mx(0.80f), h * 0.48f)
+        lineTo(mx(0.71f), h * 0.685f)
         lineTo(w * 0.50f, h * 0.685f)
-        lineTo(w * 0.57f, h * 0.645f)
+        lineTo(mx(0.57f), h * 0.645f)
         close()
     }
     val facetTint = when {
@@ -769,30 +790,42 @@ private fun DrawScope.drawTwinMountains(
         else -> Color(0x33FFFFFF)
     }
     val ridgeLine = Path().apply {
-        moveTo(0f, h * 0.61f)
-        lineTo(w * 0.19f, h * 0.49f)
-        lineTo(w * 0.43f, h * 0.645f)
-        quadraticTo(w * 0.50f, h * 0.682f, w * 0.57f, h * 0.645f)
-        lineTo(w * 0.80f, h * 0.48f)
-        lineTo(w, h * 0.58f)
+        if (leftOuterX > 2f) {
+            moveTo(0f, h * 0.59f)
+            lineTo(leftOuterX * 0.45f, h * 0.545f)
+            lineTo(leftOuterX, h * 0.61f)
+        } else {
+            moveTo(0f, h * 0.61f)
+        }
+        lineTo(mx(0.19f), h * 0.49f)
+        lineTo(mx(0.43f), h * 0.645f)
+        quadraticTo(w * 0.50f, h * 0.682f, mx(0.57f), h * 0.645f)
+        lineTo(mx(0.80f), h * 0.48f)
+        if (rightOuterX < w - 2f) {
+            lineTo(rightOuterX, h * 0.58f)
+            lineTo(rightOuterX + (w - rightOuterX) * 0.55f, h * 0.535f)
+            lineTo(w, h * 0.59f)
+        } else {
+            lineTo(w, h * 0.58f)
+        }
     }
     drawPath(ridgeLine, color = ridgeColor, style = Stroke(width = 2.2f, cap = StrokeCap.Round))
 
     val capAlpha = if (isSnowy) 0.92f else 0.52f
     val leftCap = Path().apply {
-        moveTo(w * 0.19f, h * 0.49f)
-        lineTo(w * 0.12f, h * 0.545f)
-        lineTo(w * 0.17f, h * 0.535f)
-        lineTo(w * 0.21f, h * 0.55f)
-        lineTo(w * 0.26f, h * 0.54f)
+        moveTo(mx(0.19f), h * 0.49f)
+        lineTo(mx(0.12f), h * 0.545f)
+        lineTo(mx(0.17f), h * 0.535f)
+        lineTo(mx(0.21f), h * 0.55f)
+        lineTo(mx(0.26f), h * 0.54f)
         close()
     }
     val rightCap = Path().apply {
-        moveTo(w * 0.80f, h * 0.48f)
-        lineTo(w * 0.73f, h * 0.535f)
-        lineTo(w * 0.78f, h * 0.528f)
-        lineTo(w * 0.82f, h * 0.542f)
-        lineTo(w * 0.87f, h * 0.532f)
+        moveTo(mx(0.80f), h * 0.48f)
+        lineTo(mx(0.73f), h * 0.535f)
+        lineTo(mx(0.78f), h * 0.528f)
+        lineTo(mx(0.82f), h * 0.542f)
+        lineTo(mx(0.87f), h * 0.532f)
         close()
     }
     val capColor = if (isGoldenHour) Color(0xFFFFE5CC) else Color.White
@@ -811,13 +844,17 @@ private fun DrawScope.drawValleyRiver(
     interactiveRippleCenter: Offset? = null,
     interactiveRippleProgress: Float = 1f,
 ) {
+    // Keep the S-curve river gracefully proportioned on wide/fullscreen desktop screens
+    val riverSpan = minOf(w, h * 1.45f)
+    fun rx(frac: Float): Float = w * 0.50f + (frac - 0.50f) * riverSpan
+
     val riverPath = Path().apply {
-        moveTo(w * 0.51f, h * 0.685f)
-        cubicTo(w * 0.42f, h * 0.71f, w * 0.24f, h * 0.72f, w * 0.34f, h * 0.765f)
-        cubicTo(w * 0.44f, h * 0.80f, w * 0.52f, h * 0.83f, w * 0.26f, h * 0.885f)
-        lineTo(w * 0.04f, h * 0.885f)
-        cubicTo(w * 0.20f, h * 0.825f, w * 0.26f, h * 0.795f, w * 0.19f, h * 0.760f)
-        cubicTo(w * 0.14f, h * 0.730f, w * 0.35f, h * 0.705f, w * 0.48f, h * 0.685f)
+        moveTo(rx(0.51f), h * 0.685f)
+        cubicTo(rx(0.42f), h * 0.71f, rx(0.24f), h * 0.72f, rx(0.34f), h * 0.765f)
+        cubicTo(rx(0.44f), h * 0.80f, rx(0.52f), h * 0.83f, rx(0.26f), h * 0.885f)
+        lineTo(rx(0.04f), h * 0.885f)
+        cubicTo(rx(0.20f), h * 0.825f, rx(0.26f), h * 0.795f, rx(0.19f), h * 0.760f)
+        cubicTo(rx(0.14f), h * 0.730f, rx(0.35f), h * 0.705f, rx(0.48f), h * 0.685f)
         close()
     }
 
@@ -857,11 +894,11 @@ private fun DrawScope.drawValleyRiver(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(Color(0x38FFB85C), Color.Transparent),
-                    center = Offset(w * 0.42f, h * 0.815f),
-                    radius = w * 0.16f,
+                    center = Offset(rx(0.42f), h * 0.815f),
+                    radius = riverSpan * 0.16f,
                 ),
-                radius = w * 0.16f,
-                center = Offset(w * 0.42f, h * 0.815f),
+                radius = riverSpan * 0.16f,
+                center = Offset(rx(0.42f), h * 0.815f),
             )
         }
     }
@@ -872,14 +909,14 @@ private fun DrawScope.drawValleyRiver(
             Triple(0.21f, 0.835f, 0.33f),
             Triple(0.32f, 0.820f, 0.66f),
         )
-        ripples.forEach { (rx, ry, offset) ->
+        ripples.forEach { (rFrac, ry, offset) ->
             val p = (particlePhase + offset) % 1f
             val rW = 6f + p * 22f
             val rH = 2.5f + p * 7f
             val a = (1f - p) * 0.55f
             drawOval(
                 color = Color(0xFFD6EEFF).copy(alpha = a),
-                topLeft = Offset(w * rx - rW / 2f, h * ry - rH / 2f),
+                topLeft = Offset(rx(rFrac) - rW / 2f, h * ry - rH / 2f),
                 size = Size(rW, rH),
                 style = Stroke(width = 1.4f),
             )

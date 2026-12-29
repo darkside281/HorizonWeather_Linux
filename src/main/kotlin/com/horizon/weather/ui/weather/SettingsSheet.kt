@@ -99,6 +99,8 @@ fun TabbedSettingsSheet(
     everydayAlertsEnabled: Boolean = alertNotificationsEnabled,
     startHiddenOnLogin: Boolean = false,
     minimizeToTray: Boolean = true,
+    dynamicTrayIcon: Boolean = true,
+    trayIconStyle: String = "white",
     devAnimationBarEnabled: Boolean,
     widgetShowClock: Boolean,
     widgetTextScale: Float,
@@ -124,6 +126,8 @@ fun TabbedSettingsSheet(
     onToggleEverydayAlerts: () -> Unit = onToggleAlertNotifications,
     onToggleStartHiddenOnLogin: () -> Unit = {},
     onToggleMinimizeToTray: () -> Unit = {},
+    onToggleDynamicTrayIcon: () -> Unit = {},
+    onSetTrayIconStyle: (String) -> Unit = {},
     onToggleDevAnimationBar: () -> Unit,
     onToggleWidgetShowClock: () -> Unit,
     onSetWidgetTextScale: (Float) -> Unit,
@@ -245,6 +249,8 @@ fun TabbedSettingsSheet(
                             everydayAlertsEnabled = everydayAlertsEnabled,
                             startHiddenOnLogin = startHiddenOnLogin,
                             minimizeToTray = minimizeToTray,
+                            dynamicTrayIcon = dynamicTrayIcon,
+                            trayIconStyle = trayIconStyle,
                             savedLocations = savedLocations,
                             selectedIndex = selectedIndex,
                             onSelectLocationMode = onSelectLocationMode,
@@ -256,6 +262,8 @@ fun TabbedSettingsSheet(
                             onToggleEverydayAlerts = onToggleEverydayAlerts,
                             onToggleStartHiddenOnLogin = onToggleStartHiddenOnLogin,
                             onToggleMinimizeToTray = onToggleMinimizeToTray,
+                            onToggleDynamicTrayIcon = onToggleDynamicTrayIcon,
+                            onSetTrayIconStyle = onSetTrayIconStyle,
                             onPickSavedLocation = onPickSavedLocation,
                             onRemoveSavedLocation = onRemoveSavedLocation,
                             onDismiss = onDismiss,
@@ -309,6 +317,8 @@ private fun GeneralSettingsTab(
     everydayAlertsEnabled: Boolean,
     startHiddenOnLogin: Boolean,
     minimizeToTray: Boolean,
+    dynamicTrayIcon: Boolean,
+    trayIconStyle: String,
     savedLocations: List<SavedLocation>,
     selectedIndex: Int,
     onSelectLocationMode: (LocationMode) -> Unit,
@@ -320,6 +330,8 @@ private fun GeneralSettingsTab(
     onToggleEverydayAlerts: () -> Unit,
     onToggleStartHiddenOnLogin: () -> Unit,
     onToggleMinimizeToTray: () -> Unit,
+    onToggleDynamicTrayIcon: () -> Unit,
+    onSetTrayIconStyle: (String) -> Unit,
     onPickSavedLocation: (Int) -> Unit,
     onRemoveSavedLocation: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -417,6 +429,20 @@ private fun GeneralSettingsTab(
         subtitle = "Keep running in the tray when closing the window",
         checked = minimizeToTray,
         onToggle = onToggleMinimizeToTray,
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsSwitchRow(
+        title = "Dynamic Weather Tray Icon",
+        subtitle = "Update the taskbar tray icon to match the current weather (sun, moon, rain, snow, storm, fog)",
+        checked = dynamicTrayIcon,
+        onToggle = onToggleDynamicTrayIcon,
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    SettingsSegmentedCard(
+        title = "Tray Icon Style",
+        options = listOf("white" to "White", "black" to "Black", "color" to "Color"),
+        selectedMatch = { trayIconStyle.equals(it, ignoreCase = true) },
+        onSelect = onSetTrayIconStyle,
     )
 
     if (savedLocations.isNotEmpty()) {

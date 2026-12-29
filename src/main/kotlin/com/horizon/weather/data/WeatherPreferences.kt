@@ -46,6 +46,8 @@ private data class DesktopPrefsData(
     val lastNotifTimeMs: Long = 0L,
     val widgetAlwaysOnTop: Boolean = false,
     val minimizeToTray: Boolean = true,
+    val dynamicTrayIcon: Boolean = true,
+    val trayIconStyle: String = "white",
 )
 
 object WeatherPreferences {
@@ -167,6 +169,12 @@ object WeatherPreferences {
 
     fun saveMinimizeToTray(enabled: Boolean) = update { it.copy(minimizeToTray = enabled) }
     fun loadMinimizeToTray(): Boolean = load().minimizeToTray
+
+    fun saveDynamicTrayIcon(enabled: Boolean) = update { it.copy(dynamicTrayIcon = enabled) }
+    fun loadDynamicTrayIcon(): Boolean = load().dynamicTrayIcon
+
+    fun saveTrayIconStyle(style: String) = update { it.copy(trayIconStyle = style) }
+    fun loadTrayIconStyle(): String = load().trayIconStyle
 
     fun saveSeasonalDecorEnabled(enabled: Boolean) = update { it.copy(seasonalDecorEnabled = enabled) }
     fun loadSeasonalDecorEnabled(): Boolean = load().seasonalDecorEnabled

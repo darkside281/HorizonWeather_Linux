@@ -62,6 +62,8 @@ data class WeatherUiState(
     val everydayAlertsEnabled: Boolean = false,
     val startHiddenOnLogin: Boolean = false,
     val minimizeToTray: Boolean = true,
+    val dynamicTrayIcon: Boolean = true,
+    val trayIconStyle: String = "white",
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val isOptionsOpen: Boolean = false,
@@ -109,6 +111,8 @@ class WeatherViewModel {
         val savedWidgetExtra = WeatherPreferences.loadWidgetShowExtraMetrics()
         val savedAlwaysOnTop = WeatherPreferences.loadWidgetAlwaysOnTop()
         val savedMinimizeToTray = WeatherPreferences.loadMinimizeToTray()
+        val savedDynamicTrayIcon = WeatherPreferences.loadDynamicTrayIcon()
+        val savedTrayIconStyle = WeatherPreferences.loadTrayIconStyle()
         val savedStartHidden = DesktopPlatform.isAutostartEnabled()
 
         _uiState.update {
@@ -130,6 +134,8 @@ class WeatherViewModel {
                 everydayAlertsEnabled = savedEverydayAlerts,
                 startHiddenOnLogin = savedStartHidden,
                 minimizeToTray = savedMinimizeToTray,
+                dynamicTrayIcon = savedDynamicTrayIcon,
+                trayIconStyle = savedTrayIconStyle,
                 widgetShowClock = savedShowClock,
                 widgetTextScale = savedTextScale,
                 widgetBgAlpha = savedBgAlpha,
@@ -560,6 +566,18 @@ class WeatherViewModel {
         val next = !_uiState.value.minimizeToTray
         WeatherPreferences.saveMinimizeToTray(next)
         _uiState.update { it.copy(minimizeToTray = next) }
+    }
+
+    fun toggleDynamicTrayIcon() {
+        val next = !_uiState.value.dynamicTrayIcon
+        WeatherPreferences.saveDynamicTrayIcon(next)
+        _uiState.update { it.copy(dynamicTrayIcon = next) }
+    }
+
+    fun setTrayIconStyle(style: String) {
+        val clean = style.lowercase().takeIf { it in setOf("white", "black", "color") } ?: "white"
+        WeatherPreferences.saveTrayIconStyle(clean)
+        _uiState.update { it.copy(trayIconStyle = clean) }
     }
 
     fun selectAdjacentLocation(delta: Int) {

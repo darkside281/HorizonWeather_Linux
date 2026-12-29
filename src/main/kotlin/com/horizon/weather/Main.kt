@@ -259,7 +259,31 @@ fun main(args: Array<String>) {
             showExtraMetrics = state.widgetShowExtraMetrics,
         )
     }
-    LaunchedEffect(snap, state.unit, state.windUnit, widgetConfig) {
+    LaunchedEffect(
+        snap,
+        state.unit,
+        state.windUnit,
+        state.dynamicTrayIcon,
+        state.trayIconStyle,
+        state.animationOverride,
+        state.isNightOverride,
+        widgetConfig,
+    ) {
+        val visualCondition = state.animationOverride ?: snap.condition
+        val nightOverride = state.isNightOverride
+        val visualIsDay = when {
+            nightOverride != null -> !nightOverride
+            visualCondition == com.horizon.weather.model.WeatherCondition.CLEAR_NIGHT -> false
+            visualCondition == com.horizon.weather.model.WeatherCondition.SUNNY ||
+                visualCondition == com.horizon.weather.model.WeatherCondition.GOLDEN_HOUR -> true
+            else -> snap.isDay
+        }
+        sniTray.updateWeatherIcon(
+            condition = visualCondition,
+            isDay = visualIsDay,
+            dynamicEnabled = state.dynamicTrayIcon,
+            iconStyle = state.trayIconStyle,
+        )
         sniTray.updateTooltip(
             title = "Horizon Weather — ${snap.locationName}",
             body = "${snap.tempC.formatTemp(state.unit)}${state.unit.symbol} • ${snap.condition.label}",
