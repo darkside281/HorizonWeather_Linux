@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,16 +26,27 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -49,13 +61,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,26 +80,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.horizon.weather.data.BackupPreview
+import com.horizon.weather.data.BackupRestoreScope
 import com.horizon.weather.data.DesktopPlatform
 import com.horizon.weather.data.ExtraStatus
 import com.horizon.weather.data.GitHubUpdateChecker
 import com.horizon.weather.data.KdePlasmoidManager
+import com.horizon.weather.data.LayoutPreset
 import com.horizon.weather.data.LinuxSystemDiagnostics
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.SystemDiagnosticsReport
 import com.horizon.weather.data.UpdateCheckResult
+import com.horizon.weather.data.WeatherPreferences
+import com.horizon.weather.model.DetailTileId
 import com.horizon.weather.model.HolidayCategory
+import com.horizon.weather.model.OutdoorTileId
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.TempUnit
+import com.horizon.weather.model.WeatherCardId
 import com.horizon.weather.model.WeatherSnapshot
 import com.horizon.weather.model.WindUnit
 import com.horizon.weather.model.formatTemp
 import com.horizon.weather.model.formatWind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.math.abs
 
 @Composable
@@ -93,6 +120,17 @@ fun TabbedSettingsSheet(
     refreshIntervalMinutes: Int,
     seasonalDecorEnabled: Boolean,
     fullScreenWeatherEffects: Boolean = false,
+    cardOrder: List<WeatherCardId> = WeatherCardId.defaultOrder,
+    hiddenCards: Set<WeatherCardId> = emptySet(),
+    detailTileOrder: List<DetailTileId> = DetailTileId.defaultOrder,
+    hiddenDetailTiles: Set<DetailTileId> = emptySet(),
+    outdoorTileOrder: List<OutdoorTileId> = OutdoorTileId.defaultOrder,
+    hiddenOutdoorTiles: Set<OutdoorTileId> = emptySet(),
+    isLayoutLocked: Boolean = true,
+    layoutPresets: List<LayoutPreset> = emptyList(),
+    morningSummaryEnabled: Boolean = false,
+    morningSummaryHour: Int = 7,
+    morningSummaryMinute: Int = 30,
     enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     alertNotificationsEnabled: Boolean,
     majorWarningsEnabled: Boolean = alertNotificationsEnabled,
@@ -120,6 +158,24 @@ fun TabbedSettingsSheet(
     onSelectRefreshInterval: (Int) -> Unit,
     onToggleSeasonalDecor: () -> Unit,
     onToggleFullScreenWeatherEffects: () -> Unit = {},
+    onToggleLayoutLocked: () -> Unit = {},
+    onToggleCardVisibility: (WeatherCardId) -> Unit = {},
+    onMoveCard: (Int, Int) -> Unit = { _, _ -> },
+    onToggleDetailTileVisibility: (DetailTileId) -> Unit = {},
+    onMoveDetailTile: (Int, Int) -> Unit = { _, _ -> },
+    onToggleOutdoorTileVisibility: (OutdoorTileId) -> Unit = {},
+    onMoveOutdoorTile: (Int, Int) -> Unit = { _, _ -> },
+    onResetCardLayout: () -> Unit = {},
+    onSaveLayoutPreset: (String) -> Unit = {},
+    onApplyLayoutPreset: (String) -> Unit = {},
+    onDeleteLayoutPreset: (String) -> Unit = {},
+    onToggleMorningSummary: () -> Unit = {},
+    onSetMorningSummaryTime: (Int, Int) -> Unit = { _, _ -> },
+    onSendTestMorningSummary: () -> Unit = {},
+    onExportBackup: () -> String = { "" },
+    onInspectBackup: (String) -> Result<BackupPreview> = { Result.failure(IllegalStateException()) },
+    onImportBackup: (String, BackupRestoreScope) -> Result<Unit> = { _, _ -> Result.failure(IllegalStateException()) },
+    onResetAllSettings: () -> Unit = {},
     onToggleHolidayCategory: (HolidayCategory) -> Unit = {},
     onToggleAlertNotifications: () -> Unit,
     onToggleMajorWarnings: () -> Unit = onToggleAlertNotifications,
@@ -153,9 +209,9 @@ fun TabbedSettingsSheet(
     var activeTab by remember { mutableIntStateOf(initialTab) }
     val tabs = remember(showKdeWidgetTab) {
         if (showKdeWidgetTab) {
-            listOf("General", "Scene", "Widget", "System", "About")
+            listOf("General", "Layout", "Scene", "Widget", "System", "About")
         } else {
-            listOf("General", "Scene", "System", "About")
+            listOf("General", "Layout", "Scene", "System", "About")
         }
     }
 
@@ -247,6 +303,9 @@ fun TabbedSettingsSheet(
                             refreshIntervalMinutes = refreshIntervalMinutes,
                             majorWarningsEnabled = majorWarningsEnabled,
                             everydayAlertsEnabled = everydayAlertsEnabled,
+                            morningSummaryEnabled = morningSummaryEnabled,
+                            morningSummaryHour = morningSummaryHour,
+                            morningSummaryMinute = morningSummaryMinute,
                             startHiddenOnLogin = startHiddenOnLogin,
                             minimizeToTray = minimizeToTray,
                             dynamicTrayIcon = dynamicTrayIcon,
@@ -260,6 +319,13 @@ fun TabbedSettingsSheet(
                             onSelectWindUnit = onSelectWindUnit,
                             onToggleMajorWarnings = onToggleMajorWarnings,
                             onToggleEverydayAlerts = onToggleEverydayAlerts,
+                            onToggleMorningSummary = onToggleMorningSummary,
+                            onSetMorningSummaryTime = onSetMorningSummaryTime,
+                            onSendTestMorningSummary = onSendTestMorningSummary,
+                            onExportBackup = onExportBackup,
+                            onInspectBackup = onInspectBackup,
+                            onImportBackup = onImportBackup,
+                            onResetAllSettings = onResetAllSettings,
                             onToggleStartHiddenOnLogin = onToggleStartHiddenOnLogin,
                             onToggleMinimizeToTray = onToggleMinimizeToTray,
                             onToggleDynamicTrayIcon = onToggleDynamicTrayIcon,
@@ -267,6 +333,27 @@ fun TabbedSettingsSheet(
                             onPickSavedLocation = onPickSavedLocation,
                             onRemoveSavedLocation = onRemoveSavedLocation,
                             onDismiss = onDismiss,
+                        )
+                        "Layout" -> LayoutSettingsTab(
+                            cardOrder = cardOrder,
+                            hiddenCards = hiddenCards,
+                            detailTileOrder = detailTileOrder,
+                            hiddenDetailTiles = hiddenDetailTiles,
+                            outdoorTileOrder = outdoorTileOrder,
+                            hiddenOutdoorTiles = hiddenOutdoorTiles,
+                            isLayoutLocked = isLayoutLocked,
+                            layoutPresets = layoutPresets,
+                            onToggleLayoutLocked = onToggleLayoutLocked,
+                            onToggleCardVisibility = onToggleCardVisibility,
+                            onMoveCard = onMoveCard,
+                            onToggleDetailTileVisibility = onToggleDetailTileVisibility,
+                            onMoveDetailTile = onMoveDetailTile,
+                            onToggleOutdoorTileVisibility = onToggleOutdoorTileVisibility,
+                            onMoveOutdoorTile = onMoveOutdoorTile,
+                            onResetCardLayout = onResetCardLayout,
+                            onSaveLayoutPreset = onSaveLayoutPreset,
+                            onApplyLayoutPreset = onApplyLayoutPreset,
+                            onDeleteLayoutPreset = onDeleteLayoutPreset,
                         )
                         "Scene" -> SceneSettingsTab(
                             seasonalDecorEnabled = seasonalDecorEnabled,
@@ -315,6 +402,9 @@ private fun GeneralSettingsTab(
     refreshIntervalMinutes: Int,
     majorWarningsEnabled: Boolean,
     everydayAlertsEnabled: Boolean,
+    morningSummaryEnabled: Boolean,
+    morningSummaryHour: Int,
+    morningSummaryMinute: Int,
     startHiddenOnLogin: Boolean,
     minimizeToTray: Boolean,
     dynamicTrayIcon: Boolean,
@@ -328,6 +418,13 @@ private fun GeneralSettingsTab(
     onSelectWindUnit: (WindUnit) -> Unit,
     onToggleMajorWarnings: () -> Unit,
     onToggleEverydayAlerts: () -> Unit,
+    onToggleMorningSummary: () -> Unit,
+    onSetMorningSummaryTime: (Int, Int) -> Unit,
+    onSendTestMorningSummary: () -> Unit,
+    onExportBackup: () -> String,
+    onInspectBackup: (String) -> Result<BackupPreview>,
+    onImportBackup: (String, BackupRestoreScope) -> Result<Unit>,
+    onResetAllSettings: () -> Unit,
     onToggleStartHiddenOnLogin: () -> Unit,
     onToggleMinimizeToTray: () -> Unit,
     onToggleDynamicTrayIcon: () -> Unit,
@@ -336,6 +433,9 @@ private fun GeneralSettingsTab(
     onRemoveSavedLocation: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var backupStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var pendingRestore by remember { mutableStateOf<Pair<String, BackupPreview>?>(null) }
+    var showFactoryResetConfirm by remember { mutableStateOf(false) }
     SettingsSectionLabel("Location Source")
     Spacer(modifier = Modifier.height(8.dp))
 
@@ -390,6 +490,72 @@ private fun GeneralSettingsTab(
         checked = everydayAlertsEnabled,
         onToggle = onToggleEverydayAlerts,
     )
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsSwitchRow(
+        title = "Daily Morning Summary",
+        subtitle = "Optional morning desktop forecast with high/low, rain timing & coat tip",
+        checked = morningSummaryEnabled,
+        onToggle = onToggleMorningSummary,
+    )
+    if (morningSummaryEnabled) {
+        Spacer(modifier = Modifier.height(8.dp))
+        val formattedTime = remember(morningSummaryHour, morningSummaryMinute) {
+            val h12 = if (morningSummaryHour % 12 == 0) 12 else morningSummaryHour % 12
+            val amPm = if (morningSummaryHour < 12) "am" else "pm"
+            String.format(Locale.US, "%d:%02d %s", h12, morningSummaryMinute, amPm)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Delivery Time", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(formattedTime, color = Color(0xFF7CE8FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(-15 to "-15m", 15 to "+15m").forEach { (delta, label) ->
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                val total = (morningSummaryHour * 60 + morningSummaryMinute + delta + 1440) % 1440
+                                onSetMorningSummaryTime(total / 60, total % 60)
+                            },
+                    ) {
+                        Text(
+                            text = label,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF39C4F0),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onSendTestMorningSummary),
+                ) {
+                    Text(
+                        text = "Preview",
+                        color = Color(0xFF07182E),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+    }
     if (majorWarningsEnabled || everydayAlertsEnabled) {
         Spacer(modifier = Modifier.height(8.dp))
         SettingsPillRow(
@@ -445,6 +611,237 @@ private fun GeneralSettingsTab(
         onSelect = onSetTrayIconStyle,
     )
 
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Backup & Restore")
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF39C4F0),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                    val chooser = JFileChooser().apply {
+                        dialogTitle = "Save Horizon Weather Backup"
+                        selectedFile = File(System.getProperty("user.home"), "horizon-weather-backup.json")
+                        fileFilter = FileNameExtensionFilter("JSON Backup (*.json)", "json")
+                    }
+                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                        val file = chooser.selectedFile
+                        val res = runCatching { file.writeText(onExportBackup()) }
+                        backupStatus = if (res.isSuccess) {
+                            true to "Backup saved to ${file.name}"
+                        } else {
+                            false to "Failed to save backup: ${res.exceptionOrNull()?.message}"
+                        }
+                    }
+                },
+        ) {
+            Text(
+                text = "Save Backup",
+                color = Color(0xFF07182E),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White.copy(alpha = 0.12f),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                    val chooser = JFileChooser().apply {
+                        dialogTitle = "Restore Horizon Weather Backup"
+                        fileFilter = FileNameExtensionFilter("JSON Backup (*.json)", "json")
+                    }
+                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                        val raw = runCatching { chooser.selectedFile.readText() }.getOrNull()
+                        if (raw == null) {
+                            backupStatus = false to "Couldn't read selected file."
+                        } else {
+                            val inspected = onInspectBackup(raw)
+                            if (inspected.isSuccess) {
+                                pendingRestore = raw to inspected.getOrThrow()
+                            } else {
+                                backupStatus = false to "Invalid backup file."
+                            }
+                        }
+                    }
+                },
+        ) {
+            Text(
+                text = "Restore",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0x1FFF6B6B),
+        border = BorderStroke(1.dp, Color(0x55FF6B6B)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showFactoryResetConfirm = true },
+    ) {
+        Text(
+            text = "Reset All Settings to Factory Defaults",
+            color = Color(0xFFFF9E9E),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 9.dp),
+        )
+    }
+    backupStatus?.let { (ok, msg) ->
+        Text(
+            text = msg,
+            color = if (ok) Color(0xFF69F0AE) else Color(0xFFFF8A80),
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+
+    pendingRestore?.let { (rawJson, preview) ->
+        Dialog(onDismissRequest = { pendingRestore = null }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF101B30),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Restore Backup", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val citySummary = if (preview.cityCount == 0) {
+                            "Saved places: None"
+                        } else {
+                            val names = preview.cityNames.take(3).joinToString(", ")
+                            val more = if (preview.cityCount > 3) " +${preview.cityCount - 3} more" else ""
+                            "Saved places (${preview.cityCount}): $names$more"
+                        }
+                        Text(citySummary, color = Color.White.copy(alpha = 0.90f), fontSize = 12.sp)
+                        Text("Units: ${preview.tempUnitLabel} · ${preview.windUnitLabel}", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                        Text("Layout: ${preview.hiddenCardCount} hidden cards · ${preview.presetCount} saved presets", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                        Text(
+                            text = if (preview.morningSummaryEnabled) "Morning Summary: On (${preview.morningSummaryTimeLabel})" else "Morning Summary: Off",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF39C4F0),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                val r = onImportBackup(rawJson, BackupRestoreScope.EVERYTHING)
+                                pendingRestore = null
+                                backupStatus = if (r.isSuccess) true to "Everything restored from backup!" else false to "Couldn't restore backup."
+                            },
+                    ) {
+                        Text("Restore Everything", color = Color(0xFF07182E), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable {
+                                val r = onImportBackup(rawJson, BackupRestoreScope.LAYOUT_ONLY)
+                                pendingRestore = null
+                                backupStatus = if (r.isSuccess) true to "Custom layout & presets restored!" else false to "Couldn't restore layout."
+                            },
+                        ) {
+                            Text("Layout Only", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable {
+                                val r = onImportBackup(rawJson, BackupRestoreScope.SETTINGS_ONLY)
+                                pendingRestore = null
+                                backupStatus = if (r.isSuccess) true to "Settings & saved places restored!" else false to "Couldn't restore settings."
+                            },
+                        ) {
+                            Text("Settings & Cities", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                    }
+                    Text(
+                        text = "Cancel",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { pendingRestore = null }.padding(vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFactoryResetConfirm) {
+        Dialog(onDismissRequest = { showFactoryResetConfirm = false }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF101B30),
+                border = BorderStroke(1.dp, Color(0x66FF6B6B)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Reset All Settings?", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "This resets your layout, saved presets, saved cities, units, alerts, and widget preferences back to factory defaults.",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { showFactoryResetConfirm = false },
+                        ) {
+                            Text("Cancel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFE53935),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable {
+                                onResetAllSettings()
+                                showFactoryResetConfirm = false
+                                backupStatus = true to "All settings reset to factory defaults."
+                            },
+                        ) {
+                            Text("Reset Everything", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (savedLocations.isNotEmpty()) {
         Spacer(modifier = Modifier.height(16.dp))
         SettingsSectionLabel("Saved Locations (${savedLocations.size})")
@@ -497,6 +894,468 @@ private fun GeneralSettingsTab(
                         contentDescription = "Remove ${loc.name}",
                         tint = Color.White.copy(alpha = 0.55f),
                         modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutSettingsTab(
+    cardOrder: List<WeatherCardId>,
+    hiddenCards: Set<WeatherCardId>,
+    detailTileOrder: List<DetailTileId>,
+    hiddenDetailTiles: Set<DetailTileId>,
+    outdoorTileOrder: List<OutdoorTileId>,
+    hiddenOutdoorTiles: Set<OutdoorTileId>,
+    isLayoutLocked: Boolean,
+    layoutPresets: List<LayoutPreset>,
+    onToggleLayoutLocked: () -> Unit,
+    onToggleCardVisibility: (WeatherCardId) -> Unit,
+    onMoveCard: (Int, Int) -> Unit,
+    onToggleDetailTileVisibility: (DetailTileId) -> Unit,
+    onMoveDetailTile: (Int, Int) -> Unit,
+    onToggleOutdoorTileVisibility: (OutdoorTileId) -> Unit,
+    onMoveOutdoorTile: (Int, Int) -> Unit,
+    onResetCardLayout: () -> Unit,
+    onSaveLayoutPreset: (String) -> Unit,
+    onApplyLayoutPreset: (String) -> Unit,
+    onDeleteLayoutPreset: (String) -> Unit,
+) {
+    var presetNameInput by remember { mutableStateOf("") }
+    var presetFeedback by remember { mutableStateOf<String?>(null) }
+    val density = LocalDensity.current
+    val rowStepPx = remember(density) { with(density) { 56.dp.toPx() } }
+    val smallStepPx = remember(density) { with(density) { 44.dp.toPx() } }
+    var draggedCard by remember { mutableStateOf<WeatherCardId?>(null) }
+    var cardDragY by remember { mutableFloatStateOf(0f) }
+    val latestCards by rememberUpdatedState(cardOrder)
+    var draggedDetail by remember { mutableStateOf<DetailTileId?>(null) }
+    var detailDragY by remember { mutableFloatStateOf(0f) }
+    val latestDetails by rememberUpdatedState(detailTileOrder)
+    var draggedOutdoor by remember { mutableStateOf<OutdoorTileId?>(null) }
+    var outdoorDragY by remember { mutableFloatStateOf(0f) }
+    val latestOutdoors by rememberUpdatedState(outdoorTileOrder)
+
+    SettingsSectionLabel("Home Screen Cards")
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isLayoutLocked) Color.White.copy(alpha = 0.08f) else Color(0x2B39C4F0))
+            .clickable(onClick = onToggleLayoutLocked)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (isLayoutLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+            contentDescription = null,
+            tint = if (isLayoutLocked) Color.White.copy(alpha = 0.78f) else Color(0xFF7CE8FF),
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isLayoutLocked) "Layout Locked" else "Layout Unlocked",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (isLayoutLocked) {
+                    "Unlock to drag ≡ handles on the main screen, reorder, or hide tiles"
+                } else {
+                    "Drag ≡ headers on the main screen or use the arrows below"
+                },
+                color = Color.White.copy(alpha = 0.66f),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = !isLayoutLocked,
+            onCheckedChange = { onToggleLayoutLocked() },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF07182E),
+                checkedTrackColor = Color(0xFF39C4F0),
+                uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
+            ),
+        )
+    }
+
+    if (!isLayoutLocked) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White.copy(alpha = 0.10f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onResetCardLayout),
+        ) {
+            Row(
+                modifier = Modifier.padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Reset Layout to Default", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Saved Layout Presets")
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = presetNameInput,
+            onValueChange = { presetNameInput = it },
+            placeholder = { Text("Preset name (e.g. Minimal)", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF39C4F0),
+                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                cursorColor = Color(0xFF39C4F0),
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF39C4F0),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                    val name = presetNameInput.trim().ifBlank { "Layout ${layoutPresets.size + 1}" }
+                    onSaveLayoutPreset(name)
+                    presetNameInput = ""
+                    presetFeedback = "Saved preset \"$name\""
+                },
+        ) {
+            Text(
+                text = "Save",
+                color = Color(0xFF07182E),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            )
+        }
+    }
+    presetFeedback?.let { msg ->
+        Text(msg, color = Color(0xFF69F0AE), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    if (layoutPresets.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
+        layoutPresets.forEach { preset ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(preset.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${preset.hiddenCards.size} hidden cards", color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp)
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF39C4F0).copy(alpha = 0.22f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            onApplyLayoutPreset(preset.id)
+                            presetFeedback = "Applied \"${preset.name}\""
+                        },
+                ) {
+                    Text("Apply", color = Color(0xFF7CE8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = { onDeleteLayoutPreset(preset.id) },
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete preset", tint = Color(0xFFFF8A80), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+
+    val visibleCount = cardOrder.count { it !in hiddenCards }
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Tiles ($visibleCount of ${cardOrder.size} visible)")
+    Spacer(modifier = Modifier.height(6.dp))
+    cardOrder.forEachIndexed { idx, card ->
+        val isVisible = card !in hiddenCards
+        val isDragging = draggedCard == card
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 3.dp)
+                .zIndex(if (isDragging) 2f else 0f)
+                .graphicsLayer {
+                    if (isDragging) {
+                        translationY = cardDragY
+                        scaleX = 1.02f
+                        scaleY = 1.02f
+                    }
+                }
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    when {
+                        isDragging -> Color(0x4439C4F0)
+                        isVisible -> Color.White.copy(alpha = 0.08f)
+                        else -> Color.White.copy(alpha = 0.03f)
+                    }
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!isLayoutLocked) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Drag ${card.label}",
+                    tint = if (isDragging) Color(0xFF7CE8FF) else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .pointerInput(card) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggedCard = card
+                                    cardDragY = 0f
+                                },
+                                onDragEnd = {
+                                    draggedCard = null
+                                    cardDragY = 0f
+                                },
+                                onDragCancel = {
+                                    draggedCard = null
+                                    cardDragY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    cardDragY += dragAmount.y
+                                    val curIdx = latestCards.indexOf(card)
+                                    if (curIdx >= 0) {
+                                        if (cardDragY > rowStepPx && curIdx < latestCards.lastIndex) {
+                                            onMoveCard(curIdx, curIdx + 1)
+                                            cardDragY -= rowStepPx
+                                        } else if (cardDragY < -rowStepPx && curIdx > 0) {
+                                            onMoveCard(curIdx, curIdx - 1)
+                                            cardDragY += rowStepPx
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = card.label,
+                    color = if (isVisible) Color.White else Color.White.copy(alpha = 0.45f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = card.subtitle,
+                    color = Color.White.copy(alpha = if (isVisible) 0.60f else 0.35f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!isLayoutLocked) {
+                IconButton(onClick = { if (idx > 0) onMoveCard(idx, idx - 1) }, enabled = idx > 0, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up", tint = if (idx > 0) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { if (idx < cardOrder.lastIndex) onMoveCard(idx, idx + 1) }, enabled = idx < cardOrder.lastIndex, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down", tint = if (idx < cardOrder.lastIndex) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { onToggleCardVisibility(card) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (isVisible) "Hide" else "Show",
+                        tint = if (isVisible) Color(0xFF7CE8FF) else Color(0xFFFFAB91),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    val visibleDetailCount = detailTileOrder.count { it !in hiddenDetailTiles }
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Detail Tiles Grid ($visibleDetailCount of ${detailTileOrder.size} visible)")
+    Spacer(modifier = Modifier.height(6.dp))
+    detailTileOrder.forEachIndexed { idx, tile ->
+        val isVisible = tile !in hiddenDetailTiles
+        val isDragging = draggedDetail == tile
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
+                .zIndex(if (isDragging) 2f else 0f)
+                .graphicsLayer {
+                    if (isDragging) {
+                        translationY = detailDragY
+                        scaleX = 1.02f
+                        scaleY = 1.02f
+                    }
+                }
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isDragging) Color(0x4439C4F0) else if (isVisible) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.03f))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!isLayoutLocked) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Drag ${tile.label}",
+                    tint = if (isDragging) Color(0xFF7CE8FF) else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .pointerInput(tile) {
+                            detectDragGestures(
+                                onDragStart = { draggedDetail = tile; detailDragY = 0f },
+                                onDragEnd = { draggedDetail = null; detailDragY = 0f },
+                                onDragCancel = { draggedDetail = null; detailDragY = 0f },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    detailDragY += dragAmount.y
+                                    val curIdx = latestDetails.indexOf(tile)
+                                    if (curIdx >= 0) {
+                                        if (detailDragY > smallStepPx && curIdx < latestDetails.lastIndex) {
+                                            onMoveDetailTile(curIdx, curIdx + 1)
+                                            detailDragY -= smallStepPx
+                                        } else if (detailDragY < -smallStepPx && curIdx > 0) {
+                                            onMoveDetailTile(curIdx, curIdx - 1)
+                                            detailDragY += smallStepPx
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = tile.label,
+                color = if (isVisible) Color.White else Color.White.copy(alpha = 0.45f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            if (!isLayoutLocked) {
+                IconButton(onClick = { if (idx > 0) onMoveDetailTile(idx, idx - 1) }, enabled = idx > 0, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up", tint = if (idx > 0) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { if (idx < detailTileOrder.lastIndex) onMoveDetailTile(idx, idx + 1) }, enabled = idx < detailTileOrder.lastIndex, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down", tint = if (idx < detailTileOrder.lastIndex) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { onToggleDetailTileVisibility(tile) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (isVisible) "Hide" else "Show",
+                        tint = if (isVisible) Color(0xFF7CE8FF) else Color(0xFFFFAB91),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    val visibleOutdoorCount = outdoorTileOrder.count { it !in hiddenOutdoorTiles }
+    Spacer(modifier = Modifier.height(16.dp))
+    SettingsSectionLabel("Outdoor & Comfort ($visibleOutdoorCount of ${outdoorTileOrder.size} visible)")
+    Spacer(modifier = Modifier.height(6.dp))
+    outdoorTileOrder.forEachIndexed { idx, tile ->
+        val isVisible = tile !in hiddenOutdoorTiles
+        val isDragging = draggedOutdoor == tile
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
+                .zIndex(if (isDragging) 2f else 0f)
+                .graphicsLayer {
+                    if (isDragging) {
+                        translationY = outdoorDragY
+                        scaleX = 1.02f
+                        scaleY = 1.02f
+                    }
+                }
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isDragging) Color(0x4439C4F0) else if (isVisible) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.03f))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!isLayoutLocked) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Drag ${tile.label}",
+                    tint = if (isDragging) Color(0xFF7CE8FF) else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .pointerInput(tile) {
+                            detectDragGestures(
+                                onDragStart = { draggedOutdoor = tile; outdoorDragY = 0f },
+                                onDragEnd = { draggedOutdoor = null; outdoorDragY = 0f },
+                                onDragCancel = { draggedOutdoor = null; outdoorDragY = 0f },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    outdoorDragY += dragAmount.y
+                                    val curIdx = latestOutdoors.indexOf(tile)
+                                    if (curIdx >= 0) {
+                                        if (outdoorDragY > smallStepPx && curIdx < latestOutdoors.lastIndex) {
+                                            onMoveOutdoorTile(curIdx, curIdx + 1)
+                                            outdoorDragY -= smallStepPx
+                                        } else if (outdoorDragY < -smallStepPx && curIdx > 0) {
+                                            onMoveOutdoorTile(curIdx, curIdx - 1)
+                                            outdoorDragY += smallStepPx
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = tile.label,
+                color = if (isVisible) Color.White else Color.White.copy(alpha = 0.45f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            if (!isLayoutLocked) {
+                IconButton(onClick = { if (idx > 0) onMoveOutdoorTile(idx, idx - 1) }, enabled = idx > 0, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up", tint = if (idx > 0) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { if (idx < outdoorTileOrder.lastIndex) onMoveOutdoorTile(idx, idx + 1) }, enabled = idx < outdoorTileOrder.lastIndex, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down", tint = if (idx < outdoorTileOrder.lastIndex) Color.White else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { onToggleOutdoorTileVisibility(tile) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (isVisible) "Hide" else "Show",
+                        tint = if (isVisible) Color(0xFF7CE8FF) else Color(0xFFFFAB91),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }

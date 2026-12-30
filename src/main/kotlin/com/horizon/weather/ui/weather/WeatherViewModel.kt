@@ -1,19 +1,28 @@
 package com.horizon.weather.ui.weather
 
+import com.horizon.weather.data.BackupPreview
+import com.horizon.weather.data.BackupRestoreScope
 import com.horizon.weather.data.DemoWeatherFactory
 import com.horizon.weather.data.DesktopPlatform
 import com.horizon.weather.data.DeviceLocationProvider
+import com.horizon.weather.data.LayoutPreset
 import com.horizon.weather.data.LocationMode
 import com.horizon.weather.data.OpenMeteoRepository
 import com.horizon.weather.data.WeatherPreferences
 import com.horizon.weather.model.AlertSeverity
+import com.horizon.weather.model.DetailTileId
 import com.horizon.weather.model.HolidayCategory
+import com.horizon.weather.model.OutdoorTileId
 import com.horizon.weather.model.SavedLocation
 import com.horizon.weather.model.SeasonalEvent
 import com.horizon.weather.model.TempUnit
+import com.horizon.weather.model.WeatherCardId
 import com.horizon.weather.model.WeatherCondition
 import com.horizon.weather.model.WeatherSnapshot
 import com.horizon.weather.model.WindUnit
+import com.horizon.weather.model.formatTemp
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +47,16 @@ data class WeatherUiState(
     val isNightOverride: Boolean? = null,
     val seasonalDecorEnabled: Boolean = true,
     val fullScreenWeatherEffects: Boolean = false,
+    val cardOrder: List<WeatherCardId> = WeatherCardId.defaultOrder,
+    val hiddenCards: Set<WeatherCardId> = emptySet(),
+    val tabletLeftCards: List<WeatherCardId> = WeatherPreferences.defaultTabletLeftCards,
+    val tabletRightCards: List<WeatherCardId> = WeatherPreferences.defaultTabletRightCards,
+    val detailTileOrder: List<DetailTileId> = DetailTileId.defaultOrder,
+    val hiddenDetailTiles: Set<DetailTileId> = emptySet(),
+    val outdoorTileOrder: List<OutdoorTileId> = OutdoorTileId.defaultOrder,
+    val hiddenOutdoorTiles: Set<OutdoorTileId> = emptySet(),
+    val isLayoutLocked: Boolean = true,
+    val layoutPresets: List<LayoutPreset> = emptyList(),
     val enabledHolidayCategories: Set<HolidayCategory> = HolidayCategory.entries.toSet(),
     val seasonalOverride: SeasonalEvent? = null,
     val windOverrideKmh: Int? = null,
@@ -60,6 +79,9 @@ data class WeatherUiState(
     val alertNotificationsEnabled: Boolean = false,
     val majorWarningsEnabled: Boolean = false,
     val everydayAlertsEnabled: Boolean = false,
+    val morningSummaryEnabled: Boolean = false,
+    val morningSummaryHour: Int = 7,
+    val morningSummaryMinute: Int = 30,
     val startHiddenOnLogin: Boolean = false,
     val minimizeToTray: Boolean = true,
     val dynamicTrayIcon: Boolean = true,
@@ -83,6 +105,7 @@ class WeatherViewModel {
 
     private var searchJob: Job? = null
     private var autoRefreshJob: Job? = null
+    private var morningSummaryJob: Job? = null
 
     init {
         val savedLocations = WeatherPreferences.loadLocations()
@@ -96,10 +119,22 @@ class WeatherViewModel {
         val savedDevBar = WeatherPreferences.loadDevAnimationBarEnabled()
         val savedSeasonalDecor = WeatherPreferences.loadSeasonalDecorEnabled()
         val savedFullScreenFx = WeatherPreferences.loadFullScreenWeatherEffects()
+        val savedCardOrder = WeatherPreferences.loadCardOrder()
+        val savedHiddenCards = WeatherPreferences.loadHiddenCards()
+        val (savedTabletLeft, savedTabletRight) = WeatherPreferences.loadTabletColumns()
+        val savedDetailTileOrder = WeatherPreferences.loadDetailTileOrder()
+        val savedHiddenDetailTiles = WeatherPreferences.loadHiddenDetailTiles()
+        val savedOutdoorTileOrder = WeatherPreferences.loadOutdoorTileOrder()
+        val savedHiddenOutdoorTiles = WeatherPreferences.loadHiddenOutdoorTiles()
+        val savedLayoutLocked = WeatherPreferences.loadLayoutLocked()
+        val savedLayoutPresets = WeatherPreferences.loadLayoutPresets()
         val savedHolidayCategories = WeatherPreferences.loadEnabledHolidayCategories()
         val savedMajorWarnings = WeatherPreferences.loadMajorWarningsEnabled()
         val savedEverydayAlerts = WeatherPreferences.loadEverydayAlertsEnabled()
         val savedAlertNotifs = savedMajorWarnings || savedEverydayAlerts
+        val savedMorningEnabled = WeatherPreferences.loadMorningSummaryEnabled()
+        val savedMorningHour = WeatherPreferences.loadMorningSummaryHour()
+        val savedMorningMinute = WeatherPreferences.loadMorningSummaryMinute()
         val savedShowClock = WeatherPreferences.loadWidgetShowClock()
         val savedTextScale = WeatherPreferences.loadWidgetTextScale()
         val savedBgAlpha = WeatherPreferences.loadWidgetBgAlpha()
@@ -128,10 +163,23 @@ class WeatherViewModel {
                 devAnimationBarEnabled = savedDevBar,
                 seasonalDecorEnabled = savedSeasonalDecor,
                 fullScreenWeatherEffects = savedFullScreenFx,
+                cardOrder = savedCardOrder,
+                hiddenCards = savedHiddenCards,
+                tabletLeftCards = savedTabletLeft,
+                tabletRightCards = savedTabletRight,
+                detailTileOrder = savedDetailTileOrder,
+                hiddenDetailTiles = savedHiddenDetailTiles,
+                outdoorTileOrder = savedOutdoorTileOrder,
+                hiddenOutdoorTiles = savedHiddenOutdoorTiles,
+                isLayoutLocked = savedLayoutLocked,
+                layoutPresets = savedLayoutPresets,
                 enabledHolidayCategories = savedHolidayCategories,
                 alertNotificationsEnabled = savedAlertNotifs,
                 majorWarningsEnabled = savedMajorWarnings,
                 everydayAlertsEnabled = savedEverydayAlerts,
+                morningSummaryEnabled = savedMorningEnabled,
+                morningSummaryHour = savedMorningHour,
+                morningSummaryMinute = savedMorningMinute,
                 startHiddenOnLogin = savedStartHidden,
                 minimizeToTray = savedMinimizeToTray,
                 dynamicTrayIcon = savedDynamicTrayIcon,
@@ -151,6 +199,7 @@ class WeatherViewModel {
         }
 
         scheduleAutoRefresh(savedInterval)
+        scheduleMorningSummaryWatcher()
 
         if (savedLocations.isEmpty() || savedMode == LocationMode.AUTOMATIC) {
             locateByNetwork()
@@ -219,6 +268,303 @@ class WeatherViewModel {
         val next = !_uiState.value.fullScreenWeatherEffects
         WeatherPreferences.saveFullScreenWeatherEffects(next)
         _uiState.update { it.copy(fullScreenWeatherEffects = next) }
+    }
+
+    fun toggleLayoutLocked() {
+        val next = !_uiState.value.isLayoutLocked
+        WeatherPreferences.saveLayoutLocked(next)
+        _uiState.update { it.copy(isLayoutLocked = next) }
+    }
+
+    fun toggleCardVisibility(card: WeatherCardId) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.hiddenCards
+        val next = if (card in current) current - card else current + card
+        WeatherPreferences.saveHiddenCards(next)
+        _uiState.update { it.copy(hiddenCards = next) }
+    }
+
+    fun moveCard(fromIndex: Int, toIndex: Int) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.cardOrder.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val item = current.removeAt(fromIndex)
+        current.add(toIndex, item)
+        WeatherPreferences.saveCardOrder(current)
+        _uiState.update { it.copy(cardOrder = current) }
+    }
+
+    fun toggleDetailTileVisibility(tile: DetailTileId) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.hiddenDetailTiles
+        val next = if (tile in current) current - tile else current + tile
+        WeatherPreferences.saveHiddenDetailTiles(next)
+        _uiState.update { it.copy(hiddenDetailTiles = next) }
+    }
+
+    fun moveDetailTile(fromIndex: Int, toIndex: Int) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.detailTileOrder.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val item = current.removeAt(fromIndex)
+        current.add(toIndex, item)
+        WeatherPreferences.saveDetailTileOrder(current)
+        _uiState.update { it.copy(detailTileOrder = current) }
+    }
+
+    fun moveTabletCard(
+        card: WeatherCardId,
+        toRightColumn: Boolean,
+        targetCard: WeatherCardId?,
+        insertAfter: Boolean,
+    ) {
+        if (_uiState.value.isLayoutLocked) return
+        if (card == WeatherCardId.WEATHER_BRIEF) return
+        val left = _uiState.value.tabletLeftCards.toMutableList()
+        val right = _uiState.value.tabletRightCards.toMutableList()
+        left.remove(card)
+        right.remove(card)
+        val dest = if (toRightColumn) right else left
+        if (targetCard == null || targetCard == card) {
+            dest.add(card)
+        } else {
+            val idx = dest.indexOf(targetCard)
+            if (idx < 0) {
+                dest.add(card)
+            } else {
+                val insertAt = (if (insertAfter) idx + 1 else idx).coerceIn(0, dest.size)
+                dest.add(insertAt, card)
+            }
+        }
+        WeatherPreferences.saveTabletColumns(left, right)
+        _uiState.update { it.copy(tabletLeftCards = left, tabletRightCards = right) }
+    }
+
+    fun nudgeTabletCard(card: WeatherCardId, moveUp: Boolean) {
+        if (_uiState.value.isLayoutLocked) return
+        val left = _uiState.value.tabletLeftCards.toMutableList()
+        val right = _uiState.value.tabletRightCards.toMutableList()
+        val list = if (card in left) left else if (card in right) right else return
+        val idx = list.indexOf(card)
+        val target = if (moveUp) idx - 1 else idx + 1
+        if (target !in list.indices) return
+        list.removeAt(idx)
+        list.add(target, card)
+        WeatherPreferences.saveTabletColumns(left, right)
+        _uiState.update { it.copy(tabletLeftCards = left, tabletRightCards = right) }
+    }
+
+    fun toggleOutdoorTileVisibility(tile: OutdoorTileId) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.hiddenOutdoorTiles
+        val next = if (tile in current) current - tile else current + tile
+        WeatherPreferences.saveHiddenOutdoorTiles(next)
+        _uiState.update { it.copy(hiddenOutdoorTiles = next) }
+    }
+
+    fun moveOutdoorTile(fromIndex: Int, toIndex: Int) {
+        if (_uiState.value.isLayoutLocked) return
+        val current = _uiState.value.outdoorTileOrder.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val item = current.removeAt(fromIndex)
+        current.add(toIndex, item)
+        WeatherPreferences.saveOutdoorTileOrder(current)
+        _uiState.update { it.copy(outdoorTileOrder = current) }
+    }
+
+    fun resetCardLayout() {
+        if (_uiState.value.isLayoutLocked) return
+        WeatherPreferences.resetCardLayout()
+        _uiState.update {
+            it.copy(
+                cardOrder = WeatherCardId.defaultOrder,
+                hiddenCards = emptySet(),
+                tabletLeftCards = WeatherPreferences.defaultTabletLeftCards,
+                tabletRightCards = WeatherPreferences.defaultTabletRightCards,
+                detailTileOrder = DetailTileId.defaultOrder,
+                hiddenDetailTiles = emptySet(),
+                outdoorTileOrder = OutdoorTileId.defaultOrder,
+                hiddenOutdoorTiles = emptySet(),
+            )
+        }
+    }
+
+    fun saveLayoutPreset(name: String) {
+        val updated = WeatherPreferences.saveCurrentLayoutAsPreset(name)
+        _uiState.update { it.copy(layoutPresets = updated) }
+    }
+
+    fun applyLayoutPreset(presetId: String) {
+        if (WeatherPreferences.applyLayoutPreset(presetId)) {
+            val (tLeft, tRight) = WeatherPreferences.loadTabletColumns()
+            _uiState.update {
+                it.copy(
+                    cardOrder = WeatherPreferences.loadCardOrder(),
+                    hiddenCards = WeatherPreferences.loadHiddenCards(),
+                    tabletLeftCards = tLeft,
+                    tabletRightCards = tRight,
+                    detailTileOrder = WeatherPreferences.loadDetailTileOrder(),
+                    hiddenDetailTiles = WeatherPreferences.loadHiddenDetailTiles(),
+                    outdoorTileOrder = WeatherPreferences.loadOutdoorTileOrder(),
+                    hiddenOutdoorTiles = WeatherPreferences.loadHiddenOutdoorTiles(),
+                )
+            }
+        }
+    }
+
+    fun deleteLayoutPreset(presetId: String) {
+        val updated = WeatherPreferences.deleteLayoutPreset(presetId)
+        _uiState.update { it.copy(layoutPresets = updated) }
+    }
+
+    fun toggleMorningSummary() {
+        val next = !_uiState.value.morningSummaryEnabled
+        WeatherPreferences.saveMorningSummaryEnabled(next)
+        _uiState.update { it.copy(morningSummaryEnabled = next) }
+        scheduleMorningSummaryWatcher()
+    }
+
+    fun setMorningSummaryTime(hour: Int, minute: Int) {
+        WeatherPreferences.saveMorningSummaryTime(hour, minute)
+        _uiState.update { it.copy(morningSummaryHour = hour.coerceIn(0, 23), morningSummaryMinute = minute.coerceIn(0, 59)) }
+        scheduleMorningSummaryWatcher()
+    }
+
+    fun sendTestMorningSummary() {
+        sendMorningSummaryNotification(force = true)
+    }
+
+    private fun scheduleMorningSummaryWatcher() {
+        morningSummaryJob?.cancel()
+        if (!_uiState.value.morningSummaryEnabled) return
+        morningSummaryJob = scope.launch {
+            while (isActive) {
+                val st = _uiState.value
+                if (st.morningSummaryEnabled) {
+                    val now = LocalTime.now()
+                    val target = LocalTime.of(st.morningSummaryHour.coerceIn(0, 23), st.morningSummaryMinute.coerceIn(0, 59))
+                    val todayKey = LocalDate.now().toString()
+                    if (!now.isBefore(target) && WeatherPreferences.loadLastMorningSummaryDay() != todayKey) {
+                        sendMorningSummaryNotification(force = false)
+                    }
+                }
+                delay(60_000L)
+            }
+        }
+    }
+
+    private fun sendMorningSummaryNotification(force: Boolean) {
+        val st = _uiState.value
+        val snapshot = st.snapshot
+        val todayKey = LocalDate.now().toString()
+        if (!force && WeatherPreferences.loadLastMorningSummaryDay() == todayKey) return
+
+        val today = snapshot.daily.firstOrNull()
+        val highC = today?.highC ?: snapshot.highC
+        val lowC = today?.lowC ?: snapshot.lowC
+        val conditionLabel = today?.condition?.label ?: snapshot.condition.label
+
+        val todayHours = snapshot.hourly.filter { it.dayOffset == 0 && !it.isSunrise && !it.isSunset }
+        val firstWetHour = todayHours.firstOrNull { it.precipChance >= 45 || it.precipMm >= 0.3f }
+        val maxRainChance = todayHours.maxOfOrNull { it.precipChance } ?: today?.precipChance ?: 0
+
+        val rainLine = when {
+            firstWetHour != null -> "Rain likely around ${firstWetHour.timeLabel} (${maxRainChance}% max) — grab an umbrella."
+            maxRainChance >= 25 -> "Slight chance of a shower ($maxRainChance%) later today."
+            else -> "Looking mostly dry today — no umbrella needed."
+        }
+        val coatLine = when {
+            highC <= 7 -> "Chilly day ahead — wrap up warm."
+            highC <= 14 -> "Cool out — a jacket or coat will be handy."
+            highC <= 21 -> "Mild and comfortable temperatures."
+            else -> "Warm day ahead — dress light."
+        }
+
+        val title = "Good morning — ${snapshot.locationName}: ${highC.formatTemp(st.unit)}${st.unit.symbol} / ${lowC.formatTemp(st.unit)}${st.unit.symbol}"
+        val body = "$conditionLabel. $rainLine $coatLine"
+        DesktopPlatform.sendNotification(
+            title = title,
+            body = body,
+            urgency = "normal",
+            iconName = "weather-few-clouds",
+        )
+        if (!force) {
+            WeatherPreferences.saveLastMorningSummaryDay(todayKey)
+        }
+    }
+
+    fun exportSettingsBackup(): String = WeatherPreferences.exportSettingsBackupJson()
+
+    fun inspectSettingsBackup(rawJson: String): Result<BackupPreview> =
+        WeatherPreferences.inspectSettingsBackupJson(rawJson)
+
+    fun importSettingsBackup(
+        rawJson: String,
+        scope: BackupRestoreScope = BackupRestoreScope.EVERYTHING,
+    ): Result<Unit> {
+        val result = WeatherPreferences.importSettingsBackupJson(rawJson, scope)
+        if (result.isSuccess) {
+            syncAllStateFromPreferences()
+        }
+        return result
+    }
+
+    fun resetAllSettings() {
+        WeatherPreferences.resetAllSettings()
+        syncAllStateFromPreferences()
+    }
+
+    private fun syncAllStateFromPreferences() {
+        val savedLocations = WeatherPreferences.loadLocations()
+        val savedMajor = WeatherPreferences.loadMajorWarningsEnabled()
+        val savedEveryday = WeatherPreferences.loadEverydayAlertsEnabled()
+        val savedMorningEnabled = WeatherPreferences.loadMorningSummaryEnabled()
+        val (tLeft, tRight) = WeatherPreferences.loadTabletColumns()
+        val interval = WeatherPreferences.loadRefreshIntervalMinutes()
+        _uiState.update {
+            it.copy(
+                locationMode = WeatherPreferences.loadLocationMode(),
+                savedLocations = savedLocations,
+                selectedLocationIndex = 0.coerceAtMost((savedLocations.size - 1).coerceAtLeast(0)),
+                widgetLocation = WeatherPreferences.loadWidgetLocation(),
+                unit = WeatherPreferences.loadTempUnit(),
+                windUnit = WeatherPreferences.loadWindUnit(),
+                refreshIntervalMinutes = interval,
+                widgetShowClock = WeatherPreferences.loadWidgetShowClock(),
+                widgetTextScale = WeatherPreferences.loadWidgetTextScale(),
+                widgetBgAlpha = WeatherPreferences.loadWidgetBgAlpha(),
+                widgetStyle = WeatherPreferences.loadWidgetStyle(),
+                widgetAccentHex = WeatherPreferences.loadWidgetAccentHex(),
+                widgetBgHex = WeatherPreferences.loadWidgetBgHex(),
+                widgetForecastDays = WeatherPreferences.loadWidgetForecastDays(),
+                widgetUse24HourClock = WeatherPreferences.loadWidgetUse24HourClock(),
+                widgetShowExtraMetrics = WeatherPreferences.loadWidgetShowExtraMetrics(),
+                seasonalDecorEnabled = WeatherPreferences.loadSeasonalDecorEnabled(),
+                enabledHolidayCategories = WeatherPreferences.loadEnabledHolidayCategories(),
+                fullScreenWeatherEffects = WeatherPreferences.loadFullScreenWeatherEffects(),
+                majorWarningsEnabled = savedMajor,
+                everydayAlertsEnabled = savedEveryday,
+                alertNotificationsEnabled = savedMajor || savedEveryday,
+                morningSummaryEnabled = savedMorningEnabled,
+                morningSummaryHour = WeatherPreferences.loadMorningSummaryHour(),
+                morningSummaryMinute = WeatherPreferences.loadMorningSummaryMinute(),
+                minimizeToTray = WeatherPreferences.loadMinimizeToTray(),
+                dynamicTrayIcon = WeatherPreferences.loadDynamicTrayIcon(),
+                trayIconStyle = WeatherPreferences.loadTrayIconStyle(),
+                cardOrder = WeatherPreferences.loadCardOrder(),
+                hiddenCards = WeatherPreferences.loadHiddenCards(),
+                tabletLeftCards = tLeft,
+                tabletRightCards = tRight,
+                detailTileOrder = WeatherPreferences.loadDetailTileOrder(),
+                hiddenDetailTiles = WeatherPreferences.loadHiddenDetailTiles(),
+                outdoorTileOrder = WeatherPreferences.loadOutdoorTileOrder(),
+                hiddenOutdoorTiles = WeatherPreferences.loadHiddenOutdoorTiles(),
+                isLayoutLocked = WeatherPreferences.loadLayoutLocked(),
+                layoutPresets = WeatherPreferences.loadLayoutPresets(),
+            )
+        }
+        scheduleAutoRefresh(interval)
+        scheduleMorningSummaryWatcher()
     }
 
     fun toggleHolidayCategory(category: HolidayCategory) {

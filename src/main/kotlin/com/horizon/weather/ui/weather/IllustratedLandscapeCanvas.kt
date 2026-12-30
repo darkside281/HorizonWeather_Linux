@@ -434,6 +434,7 @@ fun IllustratedLandscapeCanvas(
         }
 
         // 4. Unified Twin Alpine Mountain Peaks (far depth plane)
+        val isWideScreen = w > h * 1.05f
         translate(top = -p * h * 0.045f) {
             drawTwinMountains(
                 w = w,
@@ -442,6 +443,7 @@ fun IllustratedLandscapeCanvas(
                 isSnowy = isSnowy,
                 isGoldenHour = condition == WeatherCondition.GOLDEN_HOUR,
                 effectiveNight = effectiveNight,
+                isWideScreen = isWideScreen,
             )
 
             // Soft atmospheric valley mist nestled between the distant peaks and foreground hills
@@ -628,6 +630,18 @@ fun IllustratedLandscapeCanvas(
             drawPineTree(w * 0.935f, h * 0.762f, unitScale * 0.036f, h * 0.108f, pineColor, isSnowy, windLean, isFrosty)
             drawPineTree(w * 0.655f, h * 0.742f, unitScale * 0.022f, h * 0.065f, pineColor.copy(alpha = 0.76f), isSnowy, windLean, isFrosty)
 
+            // Extra panoramic pine groves on wide/desktop screens so the wider valley feels lush and balanced
+            if (isWideScreen) {
+                drawPineTree(w * 0.025f, h * 0.758f, unitScale * 0.032f, h * 0.096f, pineColor.copy(alpha = 0.92f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.215f, h * 0.736f, unitScale * 0.021f, h * 0.066f, pineColor.copy(alpha = 0.72f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.455f, h * 0.740f, unitScale * 0.024f, h * 0.074f, pineColor.copy(alpha = 0.74f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.505f, h * 0.748f, unitScale * 0.031f, h * 0.092f, pineColor.copy(alpha = 0.84f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.555f, h * 0.738f, unitScale * 0.022f, h * 0.068f, pineColor.copy(alpha = 0.72f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.615f, h * 0.746f, unitScale * 0.026f, h * 0.078f, pineColor.copy(alpha = 0.80f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.845f, h * 0.746f, unitScale * 0.026f, h * 0.080f, pineColor.copy(alpha = 0.86f), isSnowy, windLean, isFrosty)
+                drawPineTree(w * 0.972f, h * 0.756f, unitScale * 0.030f, h * 0.092f, pineColor.copy(alpha = 0.90f), isSnowy, windLean, isFrosty)
+            }
+
             // 11. Foreground meadow blending seamlessly into lower card backdrop
             val fgTopColor = if (isSnowy && isDay) Color(0xFFD5E6F5) else palette.foregroundHill
             val fgPath = Path().apply {
@@ -712,23 +726,31 @@ private fun DrawScope.drawTwinMountains(
     isSnowy: Boolean,
     isGoldenHour: Boolean,
     effectiveNight: Boolean = false,
+    isWideScreen: Boolean = false,
 ) {
     // Keep mountain peak slopes & snowcaps naturally proportioned on wide/fullscreen desktop windows
     val mSpan = minOf(w, h * 1.45f)
     fun mx(frac: Float): Float = w * 0.50f + (frac - 0.50f) * mSpan
 
-    // Soft distant misty ridge visible through the central valley pass
+    // Soft distant misty ridge visible through the central valley pass (with extra alpine peaks on wide screens)
     val distantRidge = Path().apply {
         moveTo(0f, h)
         lineTo(0f, h * 0.635f)
-        quadraticTo(w * 0.12f, h * 0.585f, mx(0.25f), h * 0.65f)
-        quadraticTo(mx(0.40f), h * 0.585f, w * 0.50f, h * 0.625f)
-        quadraticTo(mx(0.60f), h * 0.575f, mx(0.75f), h * 0.65f)
+        quadraticTo(w * 0.12f, h * 0.585f, mx(0.22f), h * 0.65f)
+        if (isWideScreen) {
+            lineTo(mx(0.38f), h * 0.545f)
+            lineTo(w * 0.50f, h * 0.620f)
+            lineTo(mx(0.63f), h * 0.535f)
+            lineTo(mx(0.78f), h * 0.65f)
+        } else {
+            quadraticTo(mx(0.40f), h * 0.585f, w * 0.50f, h * 0.625f)
+            quadraticTo(mx(0.60f), h * 0.575f, mx(0.78f), h * 0.65f)
+        }
         quadraticTo(w * 0.88f, h * 0.580f, w, h * 0.635f)
         lineTo(w, h)
         close()
     }
-    drawPath(distantRidge, color = palette.farMountain.copy(alpha = 0.42f))
+    drawPath(distantRidge, color = palette.farMountain.copy(alpha = if (isWideScreen) 0.50f else 0.42f))
 
     // Main twin alpine peaks meeting in a natural curved V-shaped valley pass
     // (with gentle outer foothills extending cleanly to 0 and w on ultrawide screens)
